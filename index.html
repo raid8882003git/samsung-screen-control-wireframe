@@ -95,12 +95,16 @@
     }
     .thumb i { width: 4px; flex: none; }
     .thumb b { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 6px; font-size: 12px; font-weight: 650; text-align: center; }
-    .library-thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #111; }
+    .library-thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #111; border: 1px solid var(--line-strong); }
+    .picker { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .picker button { flex-direction: column; align-items: stretch; gap: 4px; }
+    .modal-back { position: fixed; inset: 0; background: rgba(20, 18, 16, 0.46); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 20; }
+    .modal { width: min(640px, 100%); max-height: 86vh; overflow: auto; background: var(--surface); border: 1px solid var(--line-strong); }
     .card { padding: 0; }
     .card h3, .panel h3 { padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; display: flex; justify-content: space-between; }
     .card .body, .panel .body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-    .picker { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    .picker button { text-align: left; border: 1px solid var(--line); background: transparent; padding: 6px; display: flex; gap: 6px; align-items: center; }
+    .picker { display: grid; gap: 8px; }
+    .picker button { text-align: left; border: 1px solid var(--line); background: transparent; padding: 6px; display: flex; }
     .picker button.on { border-color: var(--accent); background: var(--fill); }
     table { width: 100%; border-collapse: collapse; background: var(--surface); }
     th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; font-size: 13px; }
@@ -337,17 +341,28 @@
       return defaultImage();
     }
     function libraryThumb(image) {
-      const item = image || { name: "未知圖片", color: "#6b7280" };
-      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="' + item.color + '"/><rect x="430" y="70" width="150" height="150" rx="24" fill="none" stroke="#ffffff" stroke-width="8"/><text x="28" y="300" fill="#ffffff" font-size="42" font-family="Microsoft JhengHei, PingFang HK, sans-serif">' + esc(item.name) + "</text></svg>";
-      return '<img class="library-thumb" alt="' + esc(item.name) + '" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '">';
+      const item = image || { id: "unknown", name: "未知圖片", color: "#6b7280" };
+      const name = esc(item.name);
+      const tone = [...String(item.id)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 3;
+      let body;
+      if (item.black) {
+        body = '<rect width="640" height="360" fill="#101114"/><rect x="16" y="16" width="608" height="328" fill="none" stroke="#3c3c3c"/><text x="32" y="318" fill="#e6e6e6" font-size="28" font-family="Microsoft JhengHei, PingFang HK, sans-serif">' + name + "</text>";
+      } else if (tone === 0) {
+        body = '<rect width="640" height="360" fill="' + item.color + '"/><rect y="246" width="640" height="114" fill="#f4f1eb"/><rect x="28" y="32" width="196" height="276" rx="10" fill="#f8f6f2"/><rect x="46" y="52" width="160" height="104" fill="' + item.color + '"/><rect x="46" y="172" width="112" height="12" fill="#1c1b19"/><rect x="46" y="196" width="72" height="8" fill="#8a847c"/><text x="244" y="314" fill="#1c1b19" font-size="28" font-family="Microsoft JhengHei, PingFang HK, sans-serif">' + name + "</text>";
+      } else if (tone === 1) {
+        body = '<rect width="640" height="360" fill="#f4f1eb"/><rect width="640" height="214" fill="' + item.color + '"/><circle cx="488" cy="112" r="72" fill="#f8f6f2"/><rect x="448" y="72" width="80" height="80" fill="' + item.color + '"/><text x="28" y="300" fill="#1c1b19" font-size="28" font-family="Microsoft JhengHei, PingFang HK, sans-serif">' + name + "</text>";
+      } else {
+        body = '<rect width="640" height="360" fill="#f4f1eb"/><rect width="270" height="360" fill="' + item.color + '"/><rect x="36" y="78" width="168" height="112" rx="6" fill="#f8f6f2"/><rect x="304" y="96" width="150" height="14" fill="#1c1b19"/><rect x="304" y="124" width="210" height="8" fill="#8a847c"/><rect x="304" y="144" width="170" height="8" fill="#c9c3b8"/><text x="304" y="300" fill="#1c1b19" font-size="28" font-family="Microsoft JhengHei, PingFang HK, sans-serif">' + name + "</text>";
+      }
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">' + body + "</svg>";
+      return '<img class="library-thumb" alt="' + name + '" src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '">';
     }
-    function thumb(image, height) {
-      const item = image || { name: "未知圖片", color: "#6b7280" };
-      return '<div class="thumb" style="height:' + height + 'px"><i style="background:' + item.color + '"></i><b>' + esc(item.name) + "</b></div>";
+    function thumb(image) {
+      return libraryThumb(image);
     }
     function picker(value, field) {
       return '<div class="picker">' + images().map((image) => (
-        '<button type="button" class="' + (image.id === value ? "on" : "") + '" data-action="pick" data-field="' + field + '" data-id="' + image.id + '"><i class="swatch" style="background:' + image.color + '"></i><span class="truncate">' + esc(image.name) + "</span></button>"
+        '<button type="button" class="' + (image.id === value ? "on" : "") + '" data-action="pick" data-field="' + field + '" data-id="' + image.id + '">' + libraryThumb(image) + '<span class="small truncate">' + esc(image.name) + "</span></button>"
       )).join("") + "</div>";
     }
 
@@ -402,7 +417,8 @@
         return active && screen.slides.length;
       }).length;
       const intro = {
-        screens: "可以新增或移除裝置，並自訂 ID。每部最多 5 張 JPG／PNG 輪播，每張自訂顯示秒數。沒有排程覆蓋時播放預設圖片。",
+        screens: "剔選屏幕後，用彈出視窗更換圖片。每部最多 5 張 JPG／PNG 輪播。沒有排程覆蓋時播放頁頂選定的待機圖片。",
+        devices: "在這張獨立牌面新增裝置，並自訂 ID、店群同分店。",
         library: "圖片庫只接受 JPG 同 PNG。影片檔案不會入庫。",
         schedules: "排程設定開始同結束時間。期間每隔 30 分鐘更新一次輪播，例如 09:00、09:30、10:00。"
       };
@@ -410,19 +426,24 @@
         '<header class="top"><div><h1>電子屏幕控制後台</h1><p class="muted small">互動線框 · 裝置可增刪 · 每部最多 5 張輪播 · 示範時間 2026-11-25 12:18</p></div>',
         '<div class="nav row">',
         navButton("screens", "屏幕總覽"),
+        navButton("devices", "新增裝置"),
         navButton("library", "圖片庫"),
         navButton("schedules", "排程"),
+        '<label class="small muted">待機圖片</label>',
+        select("defaultImageId", images().map((image) => [image.id, image.name]), state.defaultImageId),
         "</div></header>",
         '<p class="muted">' + intro[state.view] + "</p>",
         state.notice ? '<div class="callout ok"><p>' + esc(state.notice) + '</p><button class="btn ghost" data-action="clear-notice" type="button">關閉</button></div>' : "",
         state.view === "screens" ? renderScreens(playingCount) : "",
+        state.view === "devices" ? renderDevices() : "",
         state.view === "library" ? renderLibrary() : "",
         state.view === "schedules" ? renderSchedules() : "",
+        state.batchOpen ? renderBatch(Array.from(state.selected)) : "",
         '<section class="note stack"><h2>線框說明</h2>',
-        "<p class=\"small\">可以新增或移除裝置，ID 自訂且不可重複。位置是三星專門店，以及豐澤、百老匯、衛訊、中原電器、電訊數碼、1010／csl 分店。</p>",
+        "<p class=\"small\">新增裝置有獨立牌面，ID 自訂且不可重複。位置是三星專門店，以及豐澤、百老匯、衛訊、中原電器、電訊數碼、1010／csl 分店。</p>",
         "<p class=\"small\">每部裝置最多 5 張 JPG 或 PNG 輪播，每張自己設定顯示秒數。不接受影片。</p>",
         "<p class=\"small\">排程有開始同結束時間，只在 :00 同 :30 更新。同一時間重疊時，以最後建立的排程為準。</p>",
-        "<p class=\"small\">沒有排程覆蓋，或輪播是空的，就播放預設圖片。預設係純黑待機，可以改選圖片庫入面的圖。</p>",
+        "<p class=\"small\">沒有排程覆蓋，或輪播是空的，就播放待機圖片。待機圖片在頁頂選單更換，建議維持純黑待機。</p>",
         "<p class=\"small faint\">示範數據，不會控制真實屏幕。</p></section>"
       ].join("");
       if (field) {
@@ -455,8 +476,6 @@
         '<div class="stats"><div class="stat"><b>' + SCREENS.length + '</b><span class="small muted">裝置總數</span></div>',
         '<div class="stat"><b>' + playingCount + '</b><span class="small muted">輪播中</span></div>',
         '<div class="stat"><b>' + (SCREENS.length - playingCount) + '</b><span class="small muted">播放預設圖</span></div></div>',
-        '<div class="row"><span class="small">沒有排程時的預設圖片</span>' + select("defaultImageId", images().map((image) => [image.id, image.name]), state.defaultImageId) + '<span class="small faint">建議維持純黑待機。</span></div>',
-        '<div class="card"><h3>新增裝置</h3><div class="body"><div class="row"><label class="stack grow"><span class="small muted">裝置 ID</span><input data-field="deviceId" type="text" value="' + esc(state.deviceId) + '" placeholder="例如 TST-01"></label><label class="stack grow"><span class="small muted">店群</span>' + select("deviceZone", ZONES.map((zone) => [zone.id, zone.name]), state.deviceZone) + '</label><label class="stack grow"><span class="small muted">分店</span>' + select("deviceBranch", (ZONES.find((zone) => zone.id === state.deviceZone) || ZONES[0]).branches.map((branch) => [branch, branch]), state.deviceBranch) + '</label></div>' + (state.deviceError ? '<p class="small faint">' + esc(state.deviceError) + "</p>" : "") + '<div class="row"><button class="btn primary" type="button" data-action="add-device">新增裝置</button></div></div></div>',
         '<div class="row">' + '<button type="button" class="pill' + (state.zone === "all" ? " active" : "") + '" data-action="zone" data-id="all">全部 ' + SCREENS.length + "</button>" + ZONES.map((zone) => '<button type="button" class="pill' + (state.zone === zone.id ? " active" : "") + '" data-action="zone" data-id="' + zone.id + '">' + esc(zone.name) + " " + SCREENS.filter((screen) => screen.zoneId === zone.id).length + "</button>").join("") + "</div>",
         '<div class="filters"><input data-field="query" type="search" placeholder="搜索 ID 或分店" value="' + esc(state.query) + '" style="width:200px">',
         select("status", [["all", "全部屏幕"], ["today", "今日會換圖"]], state.status),
@@ -467,8 +486,7 @@
         '<div class="row"><span class="small"><b>' + (selected.length ? "已選 " + selected.length + " 台" : "未選擇屏幕") + '</b></span>',
         '<button class="btn ghost" type="button" data-action="clear-selected"' + (selected.length ? "" : " disabled") + ">清除</button><span class=\"grow\"></span>",
         '<button class="btn secondary" type="button" data-action="schedule-selected"' + (selected.length ? "" : " disabled") + ">新增排程</button>",
-        '<button class="btn primary" type="button" data-action="open-batch"' + (selected.length ? "" : " disabled") + ">設定輪播</button></div>",
-        state.batchOpen ? renderBatch(selected) : "",
+        '<button class="btn primary" type="button" data-action="open-batch"' + (selected.length ? "" : " disabled") + ">更換圖片</button></div>",
         list.length === 0 ? '<div class="stack"><p>沒有屏幕符合目前篩選。</p><button class="btn secondary" type="button" data-action="reset-filters">清除篩選</button></div>' : [
           pageBar(page, pageCount, list.length, allPage, allFiltered),
           '<div class="layout' + (showDetail ? " with-side" : "") + '">',
@@ -507,8 +525,11 @@
       return "<table><thead><tr><th>選</th><th>屏幕</th><th>位置</th><th>輪播</th><th>目前畫面</th><th></th></tr></thead><tbody>" + rows + "</tbody></table>";
     }
 
+    function renderDevices() {
+      return '<section class="stack"><div class="card"><h3>新增裝置</h3><div class="body"><p class="small muted">ID 不可重複。新增後會帶一張 15 秒的春季主視覺，可再到屏幕總覽加入其餘輪播。</p><div class="row"><label class="stack grow"><span class="small muted">裝置 ID</span><input data-field="deviceId" type="text" value="' + esc(state.deviceId) + '" placeholder="例如 TST-01"></label><label class="stack grow"><span class="small muted">店群</span>' + select("deviceZone", ZONES.map((zone) => [zone.id, zone.name]), state.deviceZone) + '</label><label class="stack grow"><span class="small muted">分店</span>' + select("deviceBranch", (ZONES.find((zone) => zone.id === state.deviceZone) || ZONES[0]).branches.map((branch) => [branch, branch]), state.deviceBranch) + '</label></div>' + (state.deviceError ? '<p class="small faint">' + esc(state.deviceError) + "</p>" : "") + '<div class="row"><button class="btn primary" type="button" data-action="add-device">新增裝置</button></div></div></div></section>';
+    }
     function renderBatch(selected) {
-      return '<div class="card"><h3>批量設定輪播 <span class="tag">' + selected.length + " 台</span></h3><div class=\"body\"><p class=\"small muted\">" + esc(selected.slice(0, 8).join("、") + (selected.length > 8 ? "，以及其他 " + (selected.length - 8) + " 台" : "")) + "</p><p class=\"small faint\">會取代原本輪播，變成 1 張。每部最多 5 張，其餘可在裝置詳情加入。</p>" + picker(state.batchImage, "batchImage") + '<label class="small muted">顯示秒數</label><input data-field="batchSeconds" type="text" value="' + esc(state.batchSeconds) + '"><div class="row"><button class="btn primary" type="button" data-action="apply-batch">套用輪播</button><button class="btn ghost" type="button" data-action="close-batch">取消</button></div></div></div>';
+      return '<div class="modal-back" data-action="close-batch"><div class="modal" data-action="modal-hold"><div class="card"><h3>更換圖片 <span class="tag">' + selected.length + " 台</span></h3><div class=\"body\"><p class=\"small muted\">" + esc(selected.slice(0, 8).join("、") + (selected.length > 8 ? "，以及其他 " + (selected.length - 8) + " 台" : "")) + "</p><p class=\"small faint\">會取代原本輪播，變成 1 張。每部最多 5 張，其餘可在裝置詳情加入。</p>" + picker(state.batchImage, "batchImage") + '<label class="small muted">顯示秒數</label><input data-field="batchSeconds" type="text" value="' + esc(state.batchSeconds) + '"><div class="row"><button class="btn primary" type="button" data-action="apply-batch">套用</button><button class="btn ghost" type="button" data-action="close-batch">取消</button></div></div></div></div></div>';
     }
 
     function detail(screen) {
