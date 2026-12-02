@@ -141,7 +141,8 @@
       { id: "img-event", name: "週末活動", color: "#7B64B8" },
       { id: "img-wear", name: "穿戴裝置", color: "#6b7280" },
       { id: "img-night", name: "夜間品牌", color: "#C85898" },
-      { id: "img-hold", name: "待機畫面", color: "#C9A227" }
+      { id: "img-hold", name: "待機畫面", color: "#C9A227" },
+      { id: "img-black", name: "純黑待機", color: "#111111", black: true }
     ];
     const EXTRA_COLORS = ["#C04848", "#C9A227", "#C06028", "#7B64B8"];
     const OFFLINE = new Set([8, 17, 31, 53, 62, 90, 106, 124, 155, 186, 190]);
@@ -162,12 +163,14 @@
       for (const zone of ZONES) {
         const perBranch = zone.count / zone.branches.length;
         for (let i = 1; i <= zone.count; i += 1) {
+          const slides = [{ imageId: imageForZone(zone.id, i), seconds: 15 }];
+          if (i % 7 === 0) slides.push({ imageId: "img-event", seconds: 10 });
           SCREENS.push({
             id: "SCR-" + String(n).padStart(3, "0"),
             n,
             zoneId: zone.id,
             location: zone.branches[Math.floor((i - 1) / perBranch)],
-            imageId: imageForZone(zone.id, i),
+            slides,
             online: !OFFLINE.has(n),
             updated: n % 5 === 0 ? "昨天 18:40" : n % 3 === 0 ? "今天 08:05" : "今天 09:12"
           });
@@ -175,7 +178,8 @@
         }
       }
     }
-    const SCREEN_BY_ID = new Map(SCREENS.map((screen) => [screen.id, screen]));
+    let SCREEN_BY_ID = new Map(SCREENS.map((screen) => [screen.id, screen]));
+    function reindex() { SCREEN_BY_ID = new Map(SCREENS.map((screen) => [screen.id, screen])); }
 
     const state = {
       view: "screens",
@@ -188,29 +192,36 @@
       selected: new Set(),
       focusId: "SCR-001",
       batchOpen: false,
-      overrides: {},
       dirty: new Set(),
       schedules: [
-        { id: "sch-fortress", name: "豐澤會員日換畫", date: TODAY, time: "15:00", imageId: "img-sale", target: { kind: "zone", zoneId: "fortress" }, enabled: true },
-        { id: "sch-flagship", name: "旗艦專門店換週末活動", date: TODAY, time: "16:00", imageId: "img-event", target: { kind: "screens", ids: ["SCR-001", "SCR-004", "SCR-007"] }, enabled: true },
-        { id: "sch-night", name: "專門店轉夜間品牌", date: TODAY, time: "18:00", imageId: "img-night", target: { kind: "zone", zoneId: "ses" }, enabled: true },
-        { id: "sch-morning", name: "專門店早場主視覺", date: "2026-11-26", time: "07:30", imageId: "img-spring", target: { kind: "zone", zoneId: "ses" }, enabled: true },
-        { id: "sch-wilson", name: "衛訊週五新品", date: "2026-11-27", time: "11:00", imageId: "img-wayfind", target: { kind: "zone", zoneId: "wilson" }, enabled: true },
-        { id: "sch-broadway", name: "百老匯會員日促銷", date: "2026-11-28", time: "10:00", imageId: "img-sale", target: { kind: "zone", zoneId: "broadway" }, enabled: true }
+        { id: "sch-broadway", name: "百老匯會員日促銷", date: "2026-11-28", start: "10:00", end: "12:30", target: { kind: "zone", zoneId: "broadway" }, enabled: true },
+        { id: "sch-wilson", name: "衛訊新品時段", date: "2026-11-27", start: "11:00", end: "13:00", target: { kind: "zone", zoneId: "wilson" }, enabled: true },
+        { id: "sch-morning", name: "專門店早場", date: "2026-11-26", start: "07:30", end: "09:00", target: { kind: "zone", zoneId: "ses" }, enabled: true },
+        { id: "sch-night", name: "專門店夜間品牌", date: TODAY, start: "18:00", end: "21:00", target: { kind: "zone", zoneId: "ses" }, enabled: true },
+        { id: "sch-flagship", name: "旗艦專門店週末活動", date: TODAY, start: "16:00", end: "18:00", target: { kind: "screens", ids: ["SCR-001", "SCR-004", "SCR-007"] }, enabled: true },
+        { id: "sch-fortress", name: "豐澤會員日時段", date: TODAY, start: "15:00", end: "18:00", target: { kind: "zone", zoneId: "fortress" }, enabled: true },
+        { id: "sch-ses-day", name: "專門店日間輪播", date: TODAY, start: "09:00", end: "18:00", target: { kind: "zone", zoneId: "ses" }, enabled: true }
       ],
-      activeScheduleId: "sch-fortress",
+      activeScheduleId: "sch-ses-day",
       notice: "",
       extraImages: [],
       libraryId: "img-spring",
-      newImageName: "聖誕主視覺",
+      newImageName: "聖誕主視覺.jpg",
       detailImage: "img-spring",
+      detailSeconds: "15",
       batchImage: "img-sale",
+      batchSeconds: "15",
+      defaultImageId: "img-black",
+      deviceId: "",
+      deviceZone: "ses",
+      deviceBranch: "尖沙咀海港城",
+      deviceError: "",
       schName: "",
       schDate: "2026-11-26",
-      schTime: "08:00",
+      schStart: "09:00",
+      schEnd: "18:00",
       schTarget: "selected",
-      schZone: "ses",
-      schImage: "img-spring"
+      schZone: "ses"
     };
 
     const app = document.getElementById("app");
@@ -218,7 +229,14 @@
     function images() { return BASE_IMAGES.concat(state.extraImages); }
     function findImage(id) { return images().find((image) => image.id === id); }
     function zoneName(id) { return (ZONES.find((zone) => zone.id === id) || {}).name || id; }
-    function assigned(screen) { return state.overrides[screen.id] || screen.imageId; }
+    function parseSeconds(value) {
+      if (!/^\d+$/.test(String(value).trim())) return null;
+      const seconds = Number(String(value).trim());
+      if (seconds < 1 || seconds > 3600) return null;
+      return seconds;
+    }
+    function isStillImage(name) { return /\.(jpe?g|png)$/i.test(String(name).trim()); }
+    function defaultImage() { return findImage(state.defaultImageId) || { id: "img-black", name: "純黑待機", color: "#111111", black: true }; }
     function esc(value) {
       return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
     }
@@ -248,37 +266,75 @@
     }
     function targetIds(target) {
       if (target.kind === "zone") return SCREENS.filter((screen) => screen.zoneId === target.zoneId).map((screen) => screen.id);
-      return target.ids;
+      return target.ids.filter((id) => SCREEN_BY_ID.has(id));
     }
     function targetLabel(target) {
+      const ids = targetIds(target);
       if (target.kind === "zone") {
         const zone = ZONES.find((item) => item.id === target.zoneId);
-        return zone ? zone.name + "（" + zone.count + " 台）" : target.zoneId;
+        return zone ? zone.name + "（" + ids.length + " 台）" : target.zoneId;
       }
-      if (target.ids.length === SCREENS.length) return "全部屏幕（" + target.ids.length + " 台）";
-      if (target.ids.length <= 3) return target.ids.join("、");
-      return target.ids.length + " 台屏幕";
+      if (ids.length === SCREENS.length && SCREENS.length > 0) return "全部屏幕（" + ids.length + " 台）";
+      if (ids.length <= 3) return ids.join("、");
+      return ids.length + " 台屏幕";
     }
-    function nextOccurrence(schedule) {
-      if (!schedule.enabled) return null;
-      const minutes = parseMinutes(schedule.time);
-      if (minutes === null) return null;
-      if (schedule.date > TODAY || (schedule.date === TODAY && minutes > NOW_MINUTES)) return { iso: schedule.date, time: schedule.time };
-      return null;
+    function slotOk(time) {
+      const minutes = parseMinutes(time);
+      return minutes !== null && minutes % 30 === 0;
+    }
+    function windowOk(start, end) {
+      const open = parseMinutes(start);
+      const close = parseMinutes(end);
+      return open !== null && close !== null && slotOk(start) && slotOk(end) && close > open;
+    }
+    function ticksBetween(start, end) {
+      const open = parseMinutes(start);
+      const close = parseMinutes(end);
+      if (open === null || close === null || close <= open) return [];
+      const ticks = [];
+      for (let minute = open; minute < close; minute += 30) ticks.push(String(Math.floor(minute / 60)).padStart(2, "0") + ":" + String(minute % 60).padStart(2, "0"));
+      return ticks;
+    }
+    function nextTickLabel() {
+      const next = Math.floor(NOW_MINUTES / 30) * 30 + 30;
+      return String(Math.floor(next / 60)).padStart(2, "0") + ":" + String(next % 60).padStart(2, "0");
+    }
+    function coversNow(schedule) {
+      if (!schedule.enabled || schedule.date !== TODAY) return false;
+      const open = parseMinutes(schedule.start);
+      const close = parseMinutes(schedule.end);
+      if (open === null || close === null) return false;
+      return NOW_MINUTES >= open && NOW_MINUTES < close;
+    }
+    function stillAhead(schedule) {
+      if (!schedule.enabled) return false;
+      if (schedule.date > TODAY) return true;
+      if (schedule.date < TODAY) return false;
+      const close = parseMinutes(schedule.end);
+      return close !== null && close > NOW_MINUTES;
+    }
+    function activeFor(screenId) {
+      return state.schedules.find((schedule) => coversNow(schedule) && targetIds(schedule.target).includes(screenId));
     }
     function upcomingFor(screenId) {
-      const hits = [];
-      for (const schedule of state.schedules) {
-        const when = nextOccurrence(schedule);
-        if (!when) continue;
-        if (!targetIds(schedule.target).includes(screenId)) continue;
-        hits.push({ schedule, when });
-      }
-      hits.sort((a, b) => (a.when.iso + a.when.time).localeCompare(b.when.iso + b.when.time));
-      return hits;
+      return state.schedules.filter((schedule) => stillAhead(schedule) && targetIds(schedule.target).includes(screenId)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     }
-    function clockOverlaps(existing, date, time) {
-      return existing.enabled && existing.time === time && existing.date === date;
+    function formatWindow(schedule) {
+      return formatWhen(schedule.date, schedule.start) + "–" + schedule.end;
+    }
+    function clockOverlaps(existing, date, start, end) {
+      if (!existing.enabled || existing.date !== date) return false;
+      const open = parseMinutes(existing.start);
+      const close = parseMinutes(existing.end);
+      const nextOpen = parseMinutes(start);
+      const nextClose = parseMinutes(end);
+      if (open === null || close === null || nextOpen === null || nextClose === null) return false;
+      return nextOpen < close && open < nextClose;
+    }
+    function playingImage(screen) {
+      const active = activeFor(screen.id);
+      if (active && screen.slides[0]) return findImage(screen.slides[0].imageId) || defaultImage();
+      return defaultImage();
     }
     function libraryThumb(image) {
       const item = image || { name: "未知圖片", color: "#6b7280" };
@@ -299,15 +355,14 @@
       const q = state.query.trim().toLowerCase();
       return SCREENS.filter((screen) => {
         if (state.zone !== "all" && screen.zoneId !== state.zone) return false;
-        const imageId = assigned(screen);
-        if (state.imageFilter !== "all" && imageId !== state.imageFilter) return false;
+        if (state.imageFilter !== "all" && !screen.slides.some((slide) => slide.imageId === state.imageFilter)) return false;
         if (state.status === "today") {
           const next = upcomingFor(screen.id)[0];
-          if (!next || next.when.iso !== TODAY) return false;
+          if (!next || next.date !== TODAY) return false;
         }
         if (!q) return true;
-        const image = findImage(imageId);
-        return [screen.id, screen.location, zoneName(screen.zoneId), image ? image.name : ""].join(" ").toLowerCase().includes(q);
+        const names = screen.slides.map((slide) => (findImage(slide.imageId) || {}).name || "");
+        return [screen.id, screen.location, zoneName(screen.zoneId)].concat(names).join(" ").toLowerCase().includes(q);
       });
     }
 
@@ -320,10 +375,21 @@
       return { kind: "screens", ids: SCREENS.map((screen) => screen.id) };
     }
 
-    function applyTo(ids, imageId) {
+    function applyTo(ids, imageId, secondsText) {
+      const seconds = parseSeconds(secondsText);
+      if (seconds === null) {
+        state.notice = "顯示時間請填 1 至 3600 秒。";
+        return;
+      }
       const image = findImage(imageId);
-      ids.forEach((id) => { state.overrides[id] = imageId; state.dirty.add(id); });
-      state.notice = "已將 " + ids.length + " 台屏幕的指定圖片改為「" + (image ? image.name : imageId) + "」。";
+      ids.forEach((id) => {
+        const screen = SCREEN_BY_ID.get(id);
+        if (!screen) return;
+        screen.slides = [{ imageId, seconds }];
+        screen.updated = "剛剛更新";
+        state.dirty.add(id);
+      });
+      state.notice = "已將 " + ids.length + " 台裝置的輪播改為「" + (image ? image.name : imageId) + "」，顯示 " + seconds + " 秒。";
       state.batchOpen = false;
     }
 
@@ -331,17 +397,17 @@
       const active = document.activeElement;
       const field = active && active.dataset ? active.dataset.field : "";
       const caret = active && typeof active.selectionStart === "number" ? active.selectionStart : null;
-      const todayCount = SCREENS.filter((screen) => {
-        const next = upcomingFor(screen.id)[0];
-        return next && next.when.iso === TODAY;
+      const playingCount = SCREENS.filter((screen) => {
+        const active = activeFor(screen.id);
+        return active && screen.slides.length;
       }).length;
       const intro = {
-        screens: "200 台屏幕分佈在三星專門店及香港授權零售商分店。可以按店群篩選，再單獨或批量換圖。",
-        library: "所有可派到屏幕的圖片都在這裡。每台屏幕同一時間只用其中一張。",
-        schedules: "到指定時間，用選定圖片覆蓋目標屏幕當時的畫面。"
+        screens: "可以新增或移除裝置，並自訂 ID。每部最多 5 張 JPG／PNG 輪播，每張自訂顯示秒數。沒有排程覆蓋時播放預設圖片。",
+        library: "圖片庫只接受 JPG 同 PNG。影片檔案不會入庫。",
+        schedules: "排程設定開始同結束時間。期間每隔 30 分鐘更新一次輪播，例如 09:00、09:30、10:00。"
       };
       app.innerHTML = [
-        '<header class="top"><div><h1>電子屏幕控制後台</h1><p class="muted small">互動線框 · 200 台獨立屏幕 · 每台同時只顯示一張圖 · 示範時間 2026-11-25 12:18</p></div>',
+        '<header class="top"><div><h1>電子屏幕控制後台</h1><p class="muted small">互動線框 · 裝置可增刪 · 每部最多 5 張輪播 · 示範時間 2026-11-25 12:18</p></div>',
         '<div class="nav row">',
         navButton("screens", "屏幕總覽"),
         navButton("library", "圖片庫"),
@@ -349,14 +415,14 @@
         "</div></header>",
         '<p class="muted">' + intro[state.view] + "</p>",
         state.notice ? '<div class="callout ok"><p>' + esc(state.notice) + '</p><button class="btn ghost" data-action="clear-notice" type="button">關閉</button></div>' : "",
-        state.view === "screens" ? renderScreens(todayCount) : "",
+        state.view === "screens" ? renderScreens(playingCount) : "",
         state.view === "library" ? renderLibrary() : "",
         state.view === "schedules" ? renderSchedules() : "",
         '<section class="note stack"><h2>線框說明</h2>',
-        "<p class=\"small\">總覽以店群同每頁 24 台瀏覽 200 台。位置是三星專門店分店，以及豐澤、百老匯、衛訊、中原電器、電訊數碼、1010／csl 分店。</p>",
-        "<p class=\"small\">剔選先至可以批量更換或批量排程。撳入一台先至單獨改圖。</p>",
-        "<p class=\"small\">圖片庫以 16:9 縮圖顯示每張可派發的圖片。</p>",
-        "<p class=\"small\">排程目標可以是已剔選屏幕、整個店群，或全部屏幕。每個排程只在指定日期同時間執行一次。同一時間重疊時，以最後建立的排程為準。</p>",
+        "<p class=\"small\">可以新增或移除裝置，ID 自訂且不可重複。位置是三星專門店，以及豐澤、百老匯、衛訊、中原電器、電訊數碼、1010／csl 分店。</p>",
+        "<p class=\"small\">每部裝置最多 5 張 JPG 或 PNG 輪播，每張自己設定顯示秒數。不接受影片。</p>",
+        "<p class=\"small\">排程有開始同結束時間，只在 :00 同 :30 更新。同一時間重疊時，以最後建立的排程為準。</p>",
+        "<p class=\"small\">沒有排程覆蓋，或輪播是空的，就播放預設圖片。預設係純黑待機，可以改選圖片庫入面的圖。</p>",
         "<p class=\"small faint\">示範數據，不會控制真實屏幕。</p></section>"
       ].join("");
       if (field) {
@@ -372,7 +438,7 @@
       return '<button type="button" class="' + (state.view === view ? "active" : "") + '" data-action="view" data-id="' + view + '">' + label + "</button>";
     }
 
-    function renderScreens(todayCount) {
+    function renderScreens(playingCount) {
       const list = filteredScreens();
       const pageSize = state.layout === "grid" ? 24 : 12;
       const pageCount = Math.max(1, Math.ceil(list.length / pageSize));
@@ -386,9 +452,12 @@
       const selected = Array.from(state.selected);
       return [
         '<section class="stack">',
-        '<div class="stats"><div class="stat"><b>200</b><span class="small muted">屏幕總數</span></div>',
-        '<div class="stat"><b>' + todayCount + '</b><span class="small muted">今日會換圖</span></div></div>',
-        '<div class="row">' + '<button type="button" class="pill' + (state.zone === "all" ? " active" : "") + '" data-action="zone" data-id="all">全部 200</button>' + ZONES.map((zone) => '<button type="button" class="pill' + (state.zone === zone.id ? " active" : "") + '" data-action="zone" data-id="' + zone.id + '">' + esc(zone.name) + " " + zone.count + "</button>").join("") + "</div>",
+        '<div class="stats"><div class="stat"><b>' + SCREENS.length + '</b><span class="small muted">裝置總數</span></div>',
+        '<div class="stat"><b>' + playingCount + '</b><span class="small muted">輪播中</span></div>',
+        '<div class="stat"><b>' + (SCREENS.length - playingCount) + '</b><span class="small muted">播放預設圖</span></div></div>',
+        '<div class="row"><span class="small">沒有排程時的預設圖片</span>' + select("defaultImageId", images().map((image) => [image.id, image.name]), state.defaultImageId) + '<span class="small faint">建議維持純黑待機。</span></div>',
+        '<div class="card"><h3>新增裝置</h3><div class="body"><div class="row"><label class="stack grow"><span class="small muted">裝置 ID</span><input data-field="deviceId" type="text" value="' + esc(state.deviceId) + '" placeholder="例如 TST-01"></label><label class="stack grow"><span class="small muted">店群</span>' + select("deviceZone", ZONES.map((zone) => [zone.id, zone.name]), state.deviceZone) + '</label><label class="stack grow"><span class="small muted">分店</span>' + select("deviceBranch", (ZONES.find((zone) => zone.id === state.deviceZone) || ZONES[0]).branches.map((branch) => [branch, branch]), state.deviceBranch) + '</label></div>' + (state.deviceError ? '<p class="small faint">' + esc(state.deviceError) + "</p>" : "") + '<div class="row"><button class="btn primary" type="button" data-action="add-device">新增裝置</button></div></div></div>',
+        '<div class="row">' + '<button type="button" class="pill' + (state.zone === "all" ? " active" : "") + '" data-action="zone" data-id="all">全部 ' + SCREENS.length + "</button>" + ZONES.map((zone) => '<button type="button" class="pill' + (state.zone === zone.id ? " active" : "") + '" data-action="zone" data-id="' + zone.id + '">' + esc(zone.name) + " " + SCREENS.filter((screen) => screen.zoneId === zone.id).length + "</button>").join("") + "</div>",
         '<div class="filters"><input data-field="query" type="search" placeholder="搜索 ID 或分店" value="' + esc(state.query) + '" style="width:200px">',
         select("status", [["all", "全部屏幕"], ["today", "今日會換圖"]], state.status),
         select("imageFilter", [["all", "全部圖片"]].concat(images().map((image) => [image.id, image.name])), state.imageFilter),
@@ -398,7 +467,7 @@
         '<div class="row"><span class="small"><b>' + (selected.length ? "已選 " + selected.length + " 台" : "未選擇屏幕") + '</b></span>',
         '<button class="btn ghost" type="button" data-action="clear-selected"' + (selected.length ? "" : " disabled") + ">清除</button><span class=\"grow\"></span>",
         '<button class="btn secondary" type="button" data-action="schedule-selected"' + (selected.length ? "" : " disabled") + ">新增排程</button>",
-        '<button class="btn primary" type="button" data-action="open-batch"' + (selected.length ? "" : " disabled") + ">更換圖片</button></div>",
+        '<button class="btn primary" type="button" data-action="open-batch"' + (selected.length ? "" : " disabled") + ">設定輪播</button></div>",
         state.batchOpen ? renderBatch(selected) : "",
         list.length === 0 ? '<div class="stack"><p>沒有屏幕符合目前篩選。</p><button class="btn secondary" type="button" data-action="reset-filters">清除篩選</button></div>' : [
           pageBar(page, pageCount, list.length, allPage, allFiltered),
@@ -423,65 +492,70 @@
     }
 
     function tile(screen) {
-      const image = findImage(assigned(screen));
+      const image = playingImage(screen);
+      const active = activeFor(screen.id);
       const next = upcomingFor(screen.id)[0];
-      const nextText = next ? formatWhen(next.when.iso, next.when.time) + " " + ((findImage(next.schedule.imageId) || {}).name || "") : "沒有即將更新";
+      const nextText = active && screen.slides.length ? "輪播 " + screen.slides.length + " 張 · 下次更新 " + nextTickLabel() : next ? "預設圖片 · " + formatWindow(next) : "預設圖片";
       return '<div class="tile' + (state.selected.has(screen.id) ? " selected" : "") + (state.focusId === screen.id ? " focused" : "") + '" data-action="open" data-id="' + screen.id + '"><div class="row between"><label data-action="toggle" data-id="' + screen.id + '"><input type="checkbox"' + (state.selected.has(screen.id) ? " checked" : "") + "></label><b class=\"small grow\">" + screen.id + "</b></div>" + thumb(image, 58) + '<p class="small truncate">' + esc(screen.location) + '</p><p class="small faint truncate">' + esc(zoneName(screen.zoneId)) + (state.dirty.has(screen.id) ? " · 剛剛更新" : " · " + screen.updated) + '</p><p class="small muted truncate">' + esc(nextText) + "</p></div>";
     }
 
     function table(slice) {
       const rows = slice.map((screen) => {
-        const image = findImage(assigned(screen));
-        const next = upcomingFor(screen.id)[0];
-        const nextText = next ? formatWhen(next.when.iso, next.when.time) + " " + ((findImage(next.schedule.imageId) || {}).name || "") : "無";
-        return "<tr><td><label data-action=\"toggle\" data-id=\"" + screen.id + "\"><input type=\"checkbox\"" + (state.selected.has(screen.id) ? " checked" : "") + "></label></td><td><b>" + screen.id + "</b></td><td>" + esc(zoneName(screen.zoneId) + " · " + screen.location) + "</td><td>" + esc(image ? image.name : "未知圖片") + "</td><td>" + esc(nextText) + "</td><td><button class=\"btn ghost\" type=\"button\" data-action=\"open\" data-id=\"" + screen.id + "\">開啟</button></td></tr>";
+        const image = playingImage(screen);
+        return "<tr><td><label data-action=\"toggle\" data-id=\"" + screen.id + "\"><input type=\"checkbox\"" + (state.selected.has(screen.id) ? " checked" : "") + "></label></td><td><b>" + screen.id + "</b></td><td>" + esc(zoneName(screen.zoneId) + " · " + screen.location) + "</td><td>" + (screen.slides.length ? screen.slides.length + " 張" : "未設定") + "</td><td>" + esc(image ? image.name : "未知圖片") + "</td><td><button class=\"btn ghost\" type=\"button\" data-action=\"open\" data-id=\"" + screen.id + "\">開啟</button></td></tr>";
       }).join("");
-      return "<table><thead><tr><th>選</th><th>屏幕</th><th>位置</th><th>指定圖片</th><th>下次更新</th><th></th></tr></thead><tbody>" + rows + "</tbody></table>";
+      return "<table><thead><tr><th>選</th><th>屏幕</th><th>位置</th><th>輪播</th><th>目前畫面</th><th></th></tr></thead><tbody>" + rows + "</tbody></table>";
     }
 
     function renderBatch(selected) {
-      return '<div class="card"><h3>批量更換圖片 <span class="tag">' + selected.length + " 台</span></h3><div class=\"body\"><p class=\"small muted\">" + esc(selected.slice(0, 8).join("、") + (selected.length > 8 ? "，以及其他 " + (selected.length - 8) + " 台" : "")) + "</p>" + picker(state.batchImage, "batchImage") + '<div class="row"><button class="btn primary" type="button" data-action="apply-batch">即時套用</button><button class="btn ghost" type="button" data-action="close-batch">取消</button></div></div></div>';
+      return '<div class="card"><h3>批量設定輪播 <span class="tag">' + selected.length + " 台</span></h3><div class=\"body\"><p class=\"small muted\">" + esc(selected.slice(0, 8).join("、") + (selected.length > 8 ? "，以及其他 " + (selected.length - 8) + " 台" : "")) + "</p><p class=\"small faint\">會取代原本輪播，變成 1 張。每部最多 5 張，其餘可在裝置詳情加入。</p>" + picker(state.batchImage, "batchImage") + '<label class="small muted">顯示秒數</label><input data-field="batchSeconds" type="text" value="' + esc(state.batchSeconds) + '"><div class="row"><button class="btn primary" type="button" data-action="apply-batch">套用輪播</button><button class="btn ghost" type="button" data-action="close-batch">取消</button></div></div></div>';
     }
 
     function detail(screen) {
-      const image = findImage(assigned(screen));
+      const image = playingImage(screen);
+      const active = activeFor(screen.id);
       const hits = upcomingFor(screen.id);
-      return '<aside class="card"><h3>' + screen.id + "</h3><div class=\"body\"><p class=\"small muted\">" + esc(zoneName(screen.zoneId) + " · " + screen.location) + "</p>" + libraryThumb(image) + "<p class=\"small\">目前顯示：" + esc(image.name) + "</p><p class=\"small faint\">" + (state.dirty.has(screen.id) ? "剛剛由後台更新" : "最後指令 " + screen.updated) + "</p><h3>更換這台的圖片</h3>" + picker(state.detailImage, "detailImage") + (state.detailImage === assigned(screen) ? '<p class="small faint">此屏幕已經指定這張圖。</p>' : '<button class="btn primary" type="button" data-action="apply-one">即時套用到此屏幕</button>') + '<button class="btn secondary" type="button" data-action="schedule-one">只排程此屏幕</button><h3>即將執行</h3>' + (hits.length ? hits.map((hit) => '<p class="small">' + esc(formatWhen(hit.when.iso, hit.when.time) + " · " + hit.schedule.name + " · " + ((findImage(hit.schedule.imageId) || {}).name || "")) + "</p>").join("") : '<p class="small muted">這台未有即將執行的排程。</p>') + '<button class="btn ghost" type="button" data-action="close-detail">關閉</button></div></aside>';
+      const slides = screen.slides.map((slide, index) => {
+        const item = findImage(slide.imageId);
+        return '<div class="row"><span class="small grow">' + (index + 1) + ". " + esc(item ? item.name : "未知圖片") + '</span><input data-action="slide-seconds" data-id="' + screen.id + ":" + index + '" type="text" value="' + slide.seconds + '" style="width:64px"><span class="small faint">秒</span><button class="btn ghost" type="button" data-action="remove-slide" data-id="' + screen.id + ":" + index + '">移除</button></div>';
+      }).join("");
+      const nowText = active && screen.slides.length ? "輪播中：" + screen.slides.length + " 張 · 下次更新 " + nextTickLabel() : "目前顯示預設圖片：" + image.name;
+      return '<aside class="card"><h3>' + esc(screen.id) + "</h3><div class=\"body\"><p class=\"small muted\">" + esc(zoneName(screen.zoneId) + " · " + screen.location) + "</p>" + libraryThumb(image) + "<p class=\"small\">" + esc(nowText) + "</p><p class=\"small faint\">" + (state.dirty.has(screen.id) ? "剛剛由後台更新" : "最後指令 " + esc(screen.updated)) + "</p><h3>輪播（最多 5 張）</h3>" + (slides || '<p class="small muted">未有輪播。即使有排程，都會播放預設圖片。</p>') + picker(state.detailImage, "detailImage") + '<div class="row"><input data-field="detailSeconds" type="text" value="' + esc(state.detailSeconds) + '" style="width:72px"><span class="small faint">秒</span><button class="btn primary" type="button" data-action="add-slide" data-id="' + screen.id + '"' + (screen.slides.length >= 5 ? " disabled" : "") + ">加入輪播</button></div>" + '<button class="btn secondary" type="button" data-action="schedule-one">只排程此屏幕</button><h3>排程時段</h3>' + (hits.length ? hits.map((schedule) => '<p class="small">' + esc(formatWindow(schedule) + " · " + schedule.name + (coversNow(schedule) ? " · 播放中" : "")) + "</p>").join("") : '<p class="small muted">這台未有即將執行的排程，所以播放預設圖片。</p>') + '<div class="row"><button class="btn ghost" type="button" data-action="close-detail">關閉</button><button class="btn ghost" type="button" data-action="remove-device" data-id="' + screen.id + '">移除此裝置</button></div></div></aside>';
     }
 
     function renderLibrary() {
       const selected = findImage(state.libraryId) || images()[0];
-      const users = SCREENS.filter((screen) => assigned(screen) === selected.id);
+      const users = SCREENS.filter((screen) => screen.slides.some((slide) => slide.imageId === selected.id));
       const cards = images().map((image) => {
-        const count = SCREENS.filter((screen) => assigned(screen) === image.id).length;
+        const count = SCREENS.filter((screen) => screen.slides.some((slide) => slide.imageId === image.id)).length;
         return '<div class="tile' + (image.id === selected.id ? " focused" : "") + '" data-action="library" data-id="' + image.id + '">' + libraryThumb(image) + '<p class="small"><b>' + esc(image.name) + '</b></p><p class="small faint">1920×1080 · ' + count + " 台</p></div>";
       }).join("");
       const rows = users.slice(0, 8).map((screen) => "<tr><td>" + screen.id + "</td><td>" + esc(zoneName(screen.zoneId) + " · " + screen.location) + "</td></tr>").join("");
-      return '<section class="stack"><div class="lib"><div class="grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">' + cards + '</div><aside class="card"><h3>' + esc(selected.name) + ' <span class="tag">' + users.length + ' 台</span></h3><div class="body">' + libraryThumb(selected) + '<p class="small muted">1920×1080 · 16:9 · 靜態 JPG / PNG</p><p class="small">每台屏幕只會顯示圖片庫中的一張。套用新圖會覆蓋該台原來的指定。</p>' + (users.length ? '<h3>使用中的屏幕</h3><table><thead><tr><th>屏幕</th><th>位置</th></tr></thead><tbody>' + rows + "</tbody></table>" + (users.length > 8 ? '<p class="small faint">另有 ' + (users.length - 8) + ' 台未列出。</p>' : "") + '<button class="btn secondary" type="button" data-action="show-users" data-id="' + selected.id + '">在總覽查看這 ' + users.length + " 台</button>" : '<p class="small muted">未有屏幕使用此圖。可在屏幕總覽剔選後套用。</p>') + '</div></aside></div><div class="stack"><h2>加入圖片</h2><p class="small muted">上傳在正式系統完成。此線框用一個已選檔案示範入庫後可以立即被排程同批量套用。</p><div class="row"><input data-field="newImageName" type="text" value="' + esc(state.newImageName) + '" placeholder="圖片名稱"><span class="small faint">示意檔案 christmas-hero.jpg · 1920×1080 · 1.8 MB</span></div><button class="btn primary" type="button" data-action="add-image"' + (state.newImageName.trim() ? "" : " disabled") + ">加入圖片庫</button></div></section>";
+      return '<section class="stack"><div class="lib"><div class="grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">' + cards + '</div><aside class="card"><h3>' + esc(selected.name) + ' <span class="tag">' + users.length + ' 台</span></h3><div class="body">' + libraryThumb(selected) + '<p class="small muted">1920×1080 · 16:9 · JPG / PNG</p><p class="small">只接受 JPG 同 PNG。一部裝置的輪播最多放 5 張，每張可以設定不同顯示秒數。</p>' + (users.length ? '<h3>使用中的屏幕</h3><table><thead><tr><th>屏幕</th><th>位置</th></tr></thead><tbody>' + rows + "</tbody></table>" + (users.length > 8 ? '<p class="small faint">另有 ' + (users.length - 8) + ' 台未列出。</p>' : "") + '<button class="btn secondary" type="button" data-action="show-users" data-id="' + selected.id + '">在總覽查看這 ' + users.length + " 台</button>" : '<p class="small muted">未有屏幕使用此圖。可在屏幕總覽剔選後套用。</p>') + '</div></aside></div><div class="stack"><h2>加入圖片</h2><p class="small muted">檔名必須以 .jpg、.jpeg 或 .png 結尾。MP4 同其他影片不會入庫。</p><div class="row"><input data-field="newImageName" type="text" value="' + esc(state.newImageName) + '" placeholder="christmas-hero.jpg"><span class="small faint">示意檔案 christmas-hero.jpg · 1920×1080 · JPG · 1.8 MB</span></div><button class="btn primary" type="button" data-action="add-image"' + (isStillImage(state.newImageName) ? "" : " disabled") + ">加入圖片庫</button></div></section>";
     }
 
     function renderSchedules() {
       const rows = state.schedules.map((schedule) => {
-        const next = nextOccurrence(schedule);
-        const statusText = !schedule.enabled ? "已停用" : !next ? "已過期" : next.iso === TODAY ? "今日待執行" : "待執行";
-        const when = next ? formatWhen(next.iso, next.time) : schedule.date.slice(5).replace("-", "/") + " " + schedule.time;
-        return "<tr><td>" + esc(when) + "</td><td><button class=\"btn ghost\" type=\"button\" data-action=\"schedule-detail\" data-id=\"" + schedule.id + "\">" + esc(schedule.name) + "</button></td><td>" + esc(targetLabel(schedule.target)) + "</td><td>" + esc((findImage(schedule.imageId) || {}).name || "未知圖片") + "</td><td>" + statusText + "</td><td><input type=\"checkbox\" data-action=\"toggle-schedule\" data-id=\"" + schedule.id + "\"" + (schedule.enabled ? " checked" : "") + "></td></tr>";
+        const statusText = !schedule.enabled ? "已停用" : coversNow(schedule) ? "播放中" : stillAhead(schedule) ? (schedule.date === TODAY ? "今日待執行" : "待執行") : "已過期";
+        return "<tr><td>" + esc(formatWindow(schedule)) + "</td><td><button class=\"btn ghost\" type=\"button\" data-action=\"schedule-detail\" data-id=\"" + schedule.id + "\">" + esc(schedule.name) + "</button></td><td>" + esc(targetLabel(schedule.target)) + "</td><td>" + ticksBetween(schedule.start, schedule.end).length + " 次</td><td>" + statusText + "</td><td><input type=\"checkbox\" data-action=\"toggle-schedule\" data-id=\"" + schedule.id + "\"" + (schedule.enabled ? " checked" : "") + "></td></tr>";
       }).join("");
       const active = state.schedules.find((schedule) => schedule.id === state.activeScheduleId) || state.schedules[0];
       const draft = draftTarget();
       const draftIds = draft ? targetIds(draft) : [];
-      const timeOk = parseMinutes(state.schTime) !== null && validDate(state.schDate);
-      const conflicts = state.schedules.filter((schedule) => draft && timeOk && clockOverlaps(schedule, state.schDate, state.schTime) && targetIds(schedule.target).some((id) => draftIds.includes(id)));
+      const timeOk = validDate(state.schDate) && windowOk(state.schStart, state.schEnd);
+      const conflicts = state.schedules.filter((schedule) => draft && timeOk && clockOverlaps(schedule, state.schDate, state.schStart, state.schEnd) && targetIds(schedule.target).some((id) => draftIds.includes(id)));
       let block = "";
       if (!state.schName.trim()) block = "請填排程名稱。";
-      else if (!timeOk) block = "日期用 YYYY-MM-DD，時間用 HH:MM。";
+      else if (!validDate(state.schDate)) block = "日期用 YYYY-MM-DD。";
+      else if (!slotOk(state.schStart) || !slotOk(state.schEnd)) block = "開始同結束只接受 :00 或 :30，例如 09:00、09:30。";
+      else if (!windowOk(state.schStart, state.schEnd)) block = "結束時間要晚於開始時間。";
       else if (!draft) block = "請先在屏幕總覽剔選屏幕，或改目標為整個店群。";
       const byZone = active ? ZONES.map((zone) => {
         const count = targetIds(active.target).filter((id) => SCREEN_BY_ID.get(id).zoneId === zone.id).length;
         return count ? zone.name + " " + count : "";
       }).filter(Boolean) : [];
-      const activeNext = active ? nextOccurrence(active) : null;
-      return '<section class="split"><div class="stack"><h2>排程清單</h2><p class="small muted">啟用中的排程會在時間到達時覆蓋目標屏幕的指定圖片。停用後不再執行。</p><table><thead><tr><th>時間</th><th>排程</th><th>目標</th><th>圖片</th><th>狀態</th><th>啟用</th></tr></thead><tbody>' + rows + "</tbody></table>" + (active ? '<div class="stack"><h3>' + esc(active.name) + "</h3><p class=\"small\">" + esc((activeNext ? formatWhen(activeNext.iso, activeNext.time) : "已無後續執行") + " · 改為「" + ((findImage(active.imageId) || {}).name || "") + "」") + "</p><p class=\"small muted\">目標 " + esc(targetLabel(active.target)) + " · 店群分佈 " + esc(byZone.join("、")) + "</p></div>" : "") + '</div><div class="stack"><h2>新增排程</h2><label class="small muted">排程名稱</label><input data-field="schName" type="text" value="' + esc(state.schName) + '" placeholder="例如：尖沙咀專門店換畫"><div class="row"><label class="stack grow"><span class="small muted">日期</span><input data-field="schDate" type="text" value="' + esc(state.schDate) + '"></label><label class="stack grow"><span class="small muted">時間</span><input data-field="schTime" type="text" value="' + esc(state.schTime) + '"></label></div><label class="small muted">目標</label>' + select("schTarget", [["selected", "已剔選屏幕（" + state.selected.size + "）"], ["zone", "整個店群"], ["all", "全部屏幕（200）"]], state.schTarget) + (state.schTarget === "zone" ? select("schZone", ZONES.map((zone) => [zone.id, zone.name + "（" + zone.count + " 台）"]), state.schZone) : "") + (state.schTarget === "selected" && state.selected.size === 0 ? '<button class="btn secondary" type="button" data-action="view" data-id="screens">前往屏幕總覽剔選</button>' : "") + '<label class="small muted">到時顯示的圖片</label>' + select("schImage", images().map((image) => [image.id, image.name]), state.schImage) + (draft ? '<p class="small">將覆蓋 ' + draftIds.length + " 台。</p>" : "") + (conflicts.length ? '<div class="callout warn"><b>同一時間已有排程</b><p class="small">「' + esc(conflicts.map((schedule) => schedule.name).join("、")) + '」與這次目標重疊。建立後，執行時以這次排程為準。</p></div>' : "") + (block ? '<p class="small faint">' + esc(block) + "</p>" : "") + '<button class="btn primary" type="button" data-action="create-schedule"' + (block ? " disabled" : "") + ">建立排程</button></div></section>";
+      const slots = active ? ticksBetween(active.start, active.end) : [];
+      return '<section class="split"><div class="stack"><h2>排程清單</h2><p class="small muted">由開始至結束，每隔 30 分鐘把目標裝置的輪播推送一次。停用後不再執行。</p><table><thead><tr><th>時段</th><th>排程</th><th>目標</th><th>更新</th><th>狀態</th><th>啟用</th></tr></thead><tbody>' + rows + "</tbody></table>" + (active ? '<div class="stack"><h3>' + esc(active.name) + "</h3><p class=\"small\">" + esc((stillAhead(active) ? formatWindow(active) : "已無後續執行") + " · 共 " + slots.length + " 次更新") + "</p><p class=\"small muted\">目標 " + esc(targetLabel(active.target)) + " · 店群分佈 " + esc(byZone.join("、")) + "。時段內播放各裝置輪播；沒有輪播就播放「" + esc(defaultImage().name) + "」。</p></div>" : "") + '</div><div class="stack"><h2>新增排程</h2><label class="small muted">排程名稱</label><input data-field="schName" type="text" value="' + esc(state.schName) + '" placeholder="例如：尖沙咀專門店換畫"><div class="row"><label class="stack grow"><span class="small muted">日期</span><input data-field="schDate" type="text" value="' + esc(state.schDate) + '"></label><label class="stack grow"><span class="small muted">開始</span><input data-field="schStart" type="text" value="' + esc(state.schStart) + '"></label><label class="stack grow"><span class="small muted">結束</span><input data-field="schEnd" type="text" value="' + esc(state.schEnd) + '"></label></div><p class="small faint">只接受 :00 或 :30。例如 09:00、09:30、10:00。</p><label class="small muted">目標</label>' + select("schTarget", [["selected", "已剔選屏幕（" + state.selected.size + "）"], ["zone", "整個店群"], ["all", "全部屏幕（" + SCREENS.length + "）"]], state.schTarget) + (state.schTarget === "zone" ? select("schZone", ZONES.map((zone) => [zone.id, zone.name + "（" + SCREENS.filter((screen) => screen.zoneId === zone.id).length + " 台）"]), state.schZone) : "") + (state.schTarget === "selected" && state.selected.size === 0 ? '<button class="btn secondary" type="button" data-action="view" data-id="screens">前往屏幕總覽剔選</button>' : "") + (draft ? '<p class="small">將於 ' + ticksBetween(state.schStart, state.schEnd).length + " 個時段更新 " + draftIds.length + " 台的輪播。</p>" : "") + (conflicts.length ? '<div class="callout warn"><b>同一時間已有排程</b><p class="small">「' + esc(conflicts.map((schedule) => schedule.name).join("、")) + '」與這次目標重疊。建立後，執行時以這次排程為準。</p></div>' : "") + (block ? '<p class="small faint">' + esc(block) + "</p>" : "") + '<button class="btn primary" type="button" data-action="create-schedule"' + (block ? " disabled" : "") + ">建立排程</button></div></section>";
     }
 
     app.addEventListener("click", (event) => {
@@ -500,11 +574,14 @@
       else if (action === "close-batch") state.batchOpen = false;
       else if (action === "close-detail") state.focusId = null;
       else if (action === "reset-filters") { state.query = ""; state.zone = "all"; state.status = "all"; state.imageFilter = "all"; state.page = 0; }
-      else if (action === "open") { state.focusId = id; state.detailImage = assigned(SCREEN_BY_ID.get(id)); state.batchOpen = false; }
+      else if (action === "open") { state.focusId = id; state.batchOpen = false; }
       else if (action === "toggle") { if (state.selected.has(id)) state.selected.delete(id); else state.selected.add(id); }
       else if (action === "select-page" || action === "select-filtered") toggleVisible(action === "select-page");
-      else if (action === "apply-batch") applyTo(Array.from(state.selected), state.batchImage);
-      else if (action === "apply-one" && state.focusId) applyTo([state.focusId], state.detailImage);
+      else if (action === "apply-batch") applyTo(Array.from(state.selected), state.batchImage, state.batchSeconds);
+      else if (action === "add-slide" && state.focusId) addSlide(state.focusId);
+      else if (action === "remove-slide") removeSlide(id);
+      else if (action === "add-device") addDevice();
+      else if (action === "remove-device") removeDevice(id);
       else if (action === "schedule-selected") openSchedule(Array.from(state.selected));
       else if (action === "schedule-one" && state.focusId) openSchedule([state.focusId]);
       else if (action === "pick") state[el.dataset.field] = id;
@@ -521,6 +598,13 @@
     });
 
     app.addEventListener("input", (event) => {
+      if (event.target.dataset.action === "slide-seconds") {
+        const parts = String(event.target.dataset.id || "").split(":");
+        const screen = SCREEN_BY_ID.get(parts[0]);
+        const seconds = parseSeconds(event.target.value);
+        if (screen && seconds !== null) screen.slides[Number(parts[1])].seconds = seconds;
+        return;
+      }
       const field = event.target.dataset.field;
       if (!field) return;
       state[field] = event.target.value;
@@ -531,6 +615,10 @@
       const field = event.target.dataset.field;
       if (!field || event.target.dataset.action) return;
       state[field] = event.target.value;
+      if (field === "deviceZone") {
+        const zone = ZONES.find((item) => item.id === state.deviceZone) || ZONES[0];
+        state.deviceBranch = zone.branches[0];
+      }
       if (field === "status" || field === "imageFilter") state.page = 0;
       render();
     });
@@ -552,33 +640,82 @@
       state.batchOpen = false;
       state.view = "schedules";
     }
+    function addSlide(screenId) {
+      const screen = SCREEN_BY_ID.get(screenId);
+      const seconds = parseSeconds(state.detailSeconds);
+      if (!screen) return;
+      if (seconds === null) { state.notice = "顯示時間請填 1 至 3600 秒。"; return; }
+      if (screen.slides.length >= 5) { state.notice = "每部裝置最多 5 張輪播。"; return; }
+      const image = findImage(state.detailImage);
+      screen.slides.push({ imageId: state.detailImage, seconds });
+      screen.updated = "剛剛更新";
+      state.dirty.add(screenId);
+      state.notice = "已加入「" + (image ? image.name : state.detailImage) + "」，顯示 " + seconds + " 秒。";
+    }
+    function removeSlide(token) {
+      const parts = String(token).split(":");
+      const screen = SCREEN_BY_ID.get(parts[0]);
+      if (!screen) return;
+      screen.slides.splice(Number(parts[1]), 1);
+      screen.updated = "剛剛更新";
+      state.dirty.add(screen.id);
+    }
+    function addDevice() {
+      const id = state.deviceId.trim();
+      if (!id) { state.deviceError = "請填裝置 ID。"; return; }
+      if (SCREENS.some((screen) => screen.id.toLowerCase() === id.toLowerCase())) { state.deviceError = "此 ID 已經存在。"; return; }
+      SCREENS.push({
+        id,
+        n: Math.max(0, ...SCREENS.map((screen) => screen.n)) + 1,
+        zoneId: state.deviceZone,
+        location: state.deviceBranch,
+        slides: [{ imageId: "img-spring", seconds: 15 }],
+        online: true,
+        updated: "剛剛新增"
+      });
+      reindex();
+      state.deviceId = "";
+      state.deviceError = "";
+      state.focusId = id;
+      state.notice = "已新增裝置 " + id + "。";
+    }
+    function removeDevice(id) {
+      const index = SCREENS.findIndex((screen) => screen.id === id);
+      if (index >= 0) SCREENS.splice(index, 1);
+      reindex();
+      state.selected.delete(id);
+      state.schedules.forEach((schedule) => {
+        if (schedule.target.kind === "screens") schedule.target.ids = schedule.target.ids.filter((item) => item !== id);
+      });
+      if (state.focusId === id) state.focusId = null;
+      state.notice = "已移除裝置 " + id + "。";
+    }
     function addImage() {
       const name = state.newImageName.trim();
-      if (!name) return;
+      if (!isStillImage(name)) { state.notice = "只接受 JPG 或 PNG，不接受影片。"; return; }
       const image = { id: "img-custom-" + (state.extraImages.length + 1), name, color: EXTRA_COLORS[state.extraImages.length % EXTRA_COLORS.length] };
       state.extraImages.push(image);
       state.libraryId = image.id;
       state.newImageName = "";
-      state.notice = "已將「" + name + "」加入圖片庫。可以再到屏幕總覽套用到屏幕。";
+      state.notice = "已將「" + name + "」加入圖片庫。可以加進裝置輪播。";
     }
     function createSchedule() {
       const draft = draftTarget();
-      if (!draft || !state.schName.trim()) return;
+      if (!draft || !state.schName.trim() || !windowOk(state.schStart, state.schEnd) || !validDate(state.schDate)) return;
       const id = "sch-" + (state.schedules.length + 1);
       const schedule = {
         id,
         name: state.schName.trim(),
         date: state.schDate,
-        time: state.schTime,
-        imageId: state.schImage,
+        start: state.schStart,
+        end: state.schEnd,
         target: draft,
         enabled: true
       };
       state.schedules.unshift(schedule);
       state.activeScheduleId = id;
       state.schName = "";
-      const image = findImage(state.schImage);
-      state.notice = "已建立排程「" + schedule.name + "」，" + formatWhen(schedule.date, schedule.time) + " 將 " + targetIds(draft).length + " 台屏幕改為「" + (image ? image.name : "") + "」。";
+      state.notice = "已建立排程「" + schedule.name + "」，" + formatWindow(schedule) + " 每 30 分鐘更新 " + targetIds(draft).length + " 台的輪播。";
     }
 
     render();
