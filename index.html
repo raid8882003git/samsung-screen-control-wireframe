@@ -67,7 +67,7 @@
     .bar span { display: block; height: 100%; }
     .swatch { width: 8px; height: 8px; flex: none; }
     .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    input[type="text"], input[type="search"], select {
+    input[type="text"], input[type="search"], input[type="password"], input[type="date"], select {
       border: 1px solid var(--line-strong);
       background: var(--surface);
       border-radius: 6px;
@@ -214,6 +214,10 @@
       batchImage: "img-sale",
       batchSeconds: "15",
       batchSlides: [],
+      removeOpen: false,
+      removePassword: "",
+      removeReady: false,
+      removeError: "",
       defaultImageId: "img-black",
       deviceId: "",
       deviceZone: "ses",
@@ -415,14 +419,30 @@
       } else {
         state.batchSlides = [];
       }
+      state.removeOpen = false;
       state.batchOpen = true;
     }
-    function addBatchSlide(imageId) {
-      state.batchImage = imageId;
+    function addBatchSlide() {
       if (state.batchSlides.length >= 5) { state.notice = "每部裝置最多 5 張輪播。"; return; }
       const seconds = parseSeconds(state.batchSeconds);
       if (seconds === null) { state.notice = "顯示時間請填 1 至 3600 秒。"; return; }
-      state.batchSlides.push({ imageId: imageId, seconds: seconds });
+      state.batchSlides.push({ imageId: state.batchImage, seconds: seconds });
+    }
+    function openRemove() {
+      state.removePassword = "";
+      state.removeReady = false;
+      state.removeError = "";
+      state.batchOpen = false;
+      state.removeOpen = true;
+    }
+    function checkRemovePassword() {
+      if (state.removePassword !== "8888") {
+        state.removeError = "密碼不正確。";
+        state.removeReady = false;
+        return;
+      }
+      state.removeError = "";
+      state.removeReady = true;
     }
     function saveBatch() {
       const ids = Array.from(state.selected);
@@ -452,6 +472,9 @@
         if (schedule.target.kind === "screens") schedule.target.ids = schedule.target.ids.filter((id) => !drop.has(id));
       });
       state.selected.clear();
+      state.removeOpen = false;
+      state.removeReady = false;
+      state.removePassword = "";
       state.notice = "已移除 " + drop.size + " 台裝置。";
     }
 
@@ -486,6 +509,7 @@
         state.view === "library" ? renderLibrary() : "",
         state.view === "schedules" ? renderSchedules() : "",
         state.batchOpen ? renderBatch(Array.from(state.selected)) : "",
+        state.removeOpen ? renderRemove() : "",
         '<section class="note stack"><h2>線框說明</h2>',
         "<p class=\"small\">新增裝置有獨立牌面，ID 自訂且不可重複。位置是三星專門店，以及豐澤、百老匯、衛訊、中原電器、電訊數碼、1010／csl 分店。</p>",
         "<p class=\"small\">每部裝置最多 5 張 JPG 或 PNG 輪播，每張自己設定顯示秒數。不接受影片。</p>",
@@ -531,7 +555,7 @@
         '<div class="row"><span class="small"><b>' + (selected.length ? "已選 " + selected.length + " 台" : "未選擇屏幕") + '</b></span>',
         '<button class="btn ghost" type="button" data-action="clear-selected"' + (selected.length ? "" : " disabled") + ">清除</button><span class=\"grow\"></span>",
         '<button class="btn secondary" type="button" data-action="schedule-selected"' + (selected.length ? "" : " disabled") + ">新增排程</button>",
-        '<button class="btn ghost" type="button" data-action="remove-selected"' + (selected.length ? "" : " disabled") + ">移除所選</button>",
+        '<button class="btn ghost" type="button" data-action="open-remove"' + (selected.length ? "" : " disabled") + ">移除所選</button>",
         '<button class="btn primary" type="button" data-action="open-batch"' + (selected.length ? "" : " disabled") + ">更換圖片</button></div>",
         list.length === 0 ? '<div class="stack"><p>沒有屏幕符合目前篩選。</p><button class="btn secondary" type="button" data-action="reset-filters">清除篩選</button></div>' : [
           pageBar(page, pageCount, list.length, allPage, allFiltered),
@@ -576,7 +600,15 @@
         const item = findImage(slide.imageId);
         return '<div class="row"><span class="small grow">' + (index + 1) + ". " + esc(item ? item.name : "未知圖片") + '</span><input data-action="batch-seconds" data-id="' + index + '" type="text" value="' + slide.seconds + '" style="width:64px"><span class="small faint">秒</span><button class="btn ghost" type="button" data-action="remove-batch-slide" data-id="' + index + '">移除</button></div>';
       }).join("");
-      return '<div class="modal-back" data-action="close-batch"><div class="modal" data-action="modal-hold"><div class="card"><h3>更換圖片 <span class="tag">' + selected.length + " 台</span></h3><div class=\"body\"><p class=\"small muted\">" + esc(selected.slice(0, 8).join("、") + (selected.length > 8 ? "，以及其他 " + (selected.length - 8) + " 台" : "")) + '</p><p class="small faint">點縮圖加入輪播，最多 5 張。選好後按儲存，視窗會關閉。</p>' + (slides || '<p class="small muted">尚未選擇圖片。</p>') + picker(state.batchImage, "batchImage") + '<label class="small muted">新加入圖片的顯示秒數</label><input data-field="batchSeconds" type="text" value="' + esc(state.batchSeconds) + '"><div class="row"><button class="btn primary" type="button" data-action="save-batch"' + (state.batchSlides.length ? "" : " disabled") + '>儲存</button><button class="btn ghost" type="button" data-action="close-batch">取消</button></div></div></div></div></div>';
+      return '<div class="modal-back" data-action="close-batch"><div class="modal" data-action="modal-hold"><div class="card"><h3>更換圖片 <span class="tag">' + selected.length + " 台</span></h3><div class=\"body\"><p class=\"small muted\">" + esc(selected.slice(0, 8).join("、") + (selected.length > 8 ? "，以及其他 " + (selected.length - 8) + " 台" : "")) + '</p><p class="small faint">先選縮圖同顯示秒數，再按加入輪播。最多 5 張。選好後按儲存，視窗會關閉。</p>' + (slides || '<p class="small muted">尚未選擇圖片。</p>') + picker(state.batchImage, "batchImage") + '<div class="row"><label class="small muted">顯示秒數</label><input data-field="batchSeconds" type="text" value="' + esc(state.batchSeconds) + '" style="width:72px"><span class="small faint">秒</span><button class="btn secondary" type="button" data-action="add-batch-slide"' + (state.batchSlides.length >= 5 ? " disabled" : "") + '>加入輪播</button></div><div class="row"><button class="btn primary" type="button" data-action="save-batch"' + (state.batchSlides.length ? "" : " disabled") + '>儲存</button><button class="btn ghost" type="button" data-action="close-batch">取消</button></div></div></div></div></div>';
+    }
+
+    function renderRemove() {
+      const count = state.selected.size;
+      const body = state.removeReady
+        ? '<p class="small">密碼正確。再按一次確認，就會移除 ' + count + ' 台屏幕。</p><div class="row"><button class="btn primary" type="button" data-action="confirm-remove">確認移除</button><button class="btn ghost" type="button" data-action="close-remove">取消</button></div>'
+        : '<p class="small muted">輸入密碼後按確認。通過後要再按一次，先會移除。</p><label class="small muted">密碼</label><input data-field="removePassword" type="password" value="' + esc(state.removePassword) + '"><p class="small faint">示範密碼：8888</p>' + (state.removeError ? '<p class="small faint">' + esc(state.removeError) + "</p>" : "") + '<div class="row"><button class="btn primary" type="button" data-action="check-remove-password">確認</button><button class="btn ghost" type="button" data-action="close-remove">取消</button></div>';
+      return '<div class="modal-back" data-action="close-remove"><div class="modal" data-action="modal-hold"><div class="card"><h3>移除屏幕 <span class="tag">' + count + ' 台</span></h3><div class="body">' + body + "</div></div></div></div>";
     }
 
     function detail(screen) {
@@ -623,7 +655,7 @@
         return count ? zone.name + " " + count : "";
       }).filter(Boolean) : [];
       const slots = active ? ticksBetween(active.date, active.start, active.endDate, active.end) : [];
-      return '<section class="split"><div class="stack"><h2>排程清單</h2><p class="small muted">由開始至結束，每隔 30 分鐘把目標裝置的輪播推送一次。停用後不再執行。</p><table><thead><tr><th>時段</th><th>排程</th><th>目標</th><th>更新</th><th>狀態</th><th>啟用</th></tr></thead><tbody>' + rows + "</tbody></table>" + (active ? '<div class="stack"><h3>' + esc(active.name) + "</h3><p class=\"small\">" + esc((stillAhead(active) ? formatWindow(active) : "已無後續執行") + " · 共 " + slots.length + " 次更新") + "</p><p class=\"small muted\">目標 " + esc(targetLabel(active.target)) + " · 店群分佈 " + esc(byZone.join("、")) + "。時段內播放各裝置輪播；沒有輪播就播放「" + esc(defaultImage().name) + "」。</p></div>" : "") + '</div><div class="stack"><h2>新增排程</h2><label class="small muted">排程名稱</label><input data-field="schName" type="text" value="' + esc(state.schName) + '" placeholder="例如：尖沙咀專門店換畫"><div class="row"><label class="stack grow"><span class="small muted">開始日期</span><input data-field="schDate" type="text" value="' + esc(state.schDate) + '"></label><label class="stack grow"><span class="small muted">開始時間</span><input data-field="schStart" type="text" value="' + esc(state.schStart) + '"></label><label class="stack grow"><span class="small muted">結束日期</span><input data-field="schEndDate" type="text" value="' + esc(state.schEndDate) + '"></label><label class="stack grow"><span class="small muted">結束時間</span><input data-field="schEnd" type="text" value="' + esc(state.schEnd) + '"></label></div><p class="small faint">只接受 :00 或 :30。例如 09:00、09:30、10:00。</p><label class="small muted">目標</label>' + select("schTarget", [["selected", "已剔選屏幕（" + state.selected.size + "）"], ["zone", "整個店群"], ["all", "全部屏幕（" + SCREENS.length + "）"]], state.schTarget) + (state.schTarget === "zone" ? select("schZone", ZONES.map((zone) => [zone.id, zone.name + "（" + SCREENS.filter((screen) => screen.zoneId === zone.id).length + " 台）"]), state.schZone) : "") + (state.schTarget === "selected" && state.selected.size === 0 ? '<button class="btn secondary" type="button" data-action="view" data-id="screens">前往屏幕總覽剔選</button>' : "") + (draft ? '<p class="small">將於 ' + ticksBetween(state.schDate, state.schStart, state.schEndDate, state.schEnd).length + " 個時段更新 " + draftIds.length + " 台的輪播。</p>" : "") + (conflicts.length ? '<div class="callout warn"><b>同一時間已有排程</b><p class="small">「' + esc(conflicts.map((schedule) => schedule.name).join("、")) + '」與這次目標重疊。建立後，執行時以這次排程為準。</p></div>' : "") + (block ? '<p class="small faint">' + esc(block) + "</p>" : "") + '<button class="btn primary" type="button" data-action="create-schedule"' + (block ? " disabled" : "") + ">建立排程</button></div></section>";
+      return '<section class="split"><div class="stack"><h2>排程清單</h2><p class="small muted">由開始至結束，每隔 30 分鐘把目標裝置的輪播推送一次。停用後不再執行。</p><table><thead><tr><th>時段</th><th>排程</th><th>目標</th><th>更新</th><th>狀態</th><th>啟用</th></tr></thead><tbody>' + rows + "</tbody></table>" + (active ? '<div class="stack"><h3>' + esc(active.name) + "</h3><p class=\"small\">" + esc((stillAhead(active) ? formatWindow(active) : "已無後續執行") + " · 共 " + slots.length + " 次更新") + "</p><p class=\"small muted\">目標 " + esc(targetLabel(active.target)) + " · 店群分佈 " + esc(byZone.join("、")) + "。時段內播放各裝置輪播；沒有輪播就播放「" + esc(defaultImage().name) + "」。</p></div>" : "") + '</div><div class="stack"><h2>新增排程</h2><label class="small muted">排程名稱</label><input data-field="schName" type="text" value="' + esc(state.schName) + '" placeholder="例如：尖沙咀專門店換畫"><div class="row"><label class="stack grow"><span class="small muted">開始日期</span><input data-field="schDate" type="date" value="' + esc(state.schDate) + '"></label><label class="stack grow"><span class="small muted">開始時間</span><input data-field="schStart" type="text" value="' + esc(state.schStart) + '"></label><label class="stack grow"><span class="small muted">結束日期</span><input data-field="schEndDate" type="date" value="' + esc(state.schEndDate) + '"></label><label class="stack grow"><span class="small muted">結束時間</span><input data-field="schEnd" type="text" value="' + esc(state.schEnd) + '"></label></div><p class="small faint">只接受 :00 或 :30。例如 09:00、09:30、10:00。</p><label class="small muted">目標</label>' + select("schTarget", [["selected", "已剔選屏幕（" + state.selected.size + "）"], ["zone", "整個店群"], ["all", "全部屏幕（" + SCREENS.length + "）"]], state.schTarget) + (state.schTarget === "zone" ? select("schZone", ZONES.map((zone) => [zone.id, zone.name + "（" + SCREENS.filter((screen) => screen.zoneId === zone.id).length + " 台）"]), state.schZone) : "") + (state.schTarget === "selected" && state.selected.size === 0 ? '<button class="btn secondary" type="button" data-action="view" data-id="screens">前往屏幕總覽剔選</button>' : "") + (draft ? '<p class="small">將於 ' + ticksBetween(state.schDate, state.schStart, state.schEndDate, state.schEnd).length + " 個時段更新 " + draftIds.length + " 台的輪播。</p>" : "") + (conflicts.length ? '<div class="callout warn"><b>同一時間已有排程</b><p class="small">「' + esc(conflicts.map((schedule) => schedule.name).join("、")) + '」與這次目標重疊。建立後，執行時以這次排程為準。</p></div>' : "") + (block ? '<p class="small faint">' + esc(block) + "</p>" : "") + '<button class="btn primary" type="button" data-action="create-schedule"' + (block ? " disabled" : "") + ">建立排程</button></div></section>";
     }
 
     app.addEventListener("click", (event) => {
@@ -632,7 +664,7 @@
       const action = el.dataset.action;
       const id = el.dataset.id;
       if (action === "toggle") event.stopPropagation();
-      if (action === "view") { state.view = id; if (id !== "screens") state.batchOpen = false; }
+      if (action === "view") { state.view = id; if (id !== "screens") { state.batchOpen = false; state.removeOpen = false; } }
       else if (action === "zone") { state.zone = id; state.page = 0; }
       else if (action === "layout") state.layout = id;
       else if (action === "page") state.page = Math.max(0, state.page + Number(id));
@@ -642,13 +674,16 @@
       else if (action === "close-batch") state.batchOpen = false;
       else if (action === "save-batch") saveBatch();
       else if (action === "remove-batch-slide") state.batchSlides.splice(Number(id), 1);
-      else if (action === "remove-selected") removeSelected();
+      else if (action === "add-batch-slide") addBatchSlide();
+      else if (action === "open-remove") openRemove();
+      else if (action === "close-remove") state.removeOpen = false;
+      else if (action === "check-remove-password") checkRemovePassword();
+      else if (action === "confirm-remove") { if (state.removeReady && state.removePassword === "8888") removeSelected(); }
       else if (action === "close-detail") state.focusId = null;
       else if (action === "reset-filters") { state.query = ""; state.zone = "all"; state.status = "all"; state.imageFilter = "all"; state.page = 0; }
       else if (action === "open") { state.focusId = id; state.batchOpen = false; }
       else if (action === "toggle") { if (state.selected.has(id)) state.selected.delete(id); else state.selected.add(id); }
       else if (action === "select-page" || action === "select-filtered") toggleVisible(action === "select-page");
-      else if (action === "pick" && el.dataset.field === "batchImage") addBatchSlide(id);
       else if (action === "add-device") addDevice();
       else if (action === "remove-device") removeDevice(id);
       else if (action === "schedule-selected") openSchedule(Array.from(state.selected));
