@@ -124,7 +124,6 @@
   <script>
     const TODAY = "2026-11-25";
     const NOW_MINUTES = 12 * 60 + 18;
-    const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
     const ZONES = [
       { id: "ses", name: "三星專門店", count: 30, branches: ["尖沙咀海港城", "旺角 MOKO", "中環華人行", "沙田新城市廣場", "啟德 AIRSIDE", "太古", "九龍灣德福廣場", "荃灣千色匯", "將軍澳 PopCorn", "元朗形點"] },
       { id: "fortress", name: "豐澤", count: 30, branches: ["中環萬邦行", "銅鑼灣時代廣場", "圓方", "旺角好望角", "荃灣廣場"] },
@@ -192,12 +191,12 @@
       overrides: {},
       dirty: new Set(),
       schedules: [
-        { id: "sch-fortress", name: "豐澤會員日換畫", date: TODAY, time: "15:00", repeat: "once", weekdays: [], imageId: "img-sale", target: { kind: "zone", zoneId: "fortress" }, enabled: true },
-        { id: "sch-flagship", name: "旗艦專門店換週末活動", date: TODAY, time: "16:00", repeat: "once", weekdays: [], imageId: "img-event", target: { kind: "screens", ids: ["SCR-001", "SCR-004", "SCR-007"] }, enabled: true },
-        { id: "sch-night", name: "專門店轉夜間品牌", date: TODAY, time: "18:00", repeat: "once", weekdays: [], imageId: "img-night", target: { kind: "zone", zoneId: "ses" }, enabled: true },
-        { id: "sch-morning", name: "專門店早場主視覺", date: "2026-11-26", time: "07:30", repeat: "daily", weekdays: [], imageId: "img-spring", target: { kind: "zone", zoneId: "ses" }, enabled: true },
-        { id: "sch-wilson", name: "衛訊週五新品", date: "2026-11-27", time: "11:00", repeat: "weekly", weekdays: [5], imageId: "img-wayfind", target: { kind: "zone", zoneId: "wilson" }, enabled: true },
-        { id: "sch-broadway", name: "百老匯會員日促銷", date: "2026-11-28", time: "10:00", repeat: "once", weekdays: [], imageId: "img-sale", target: { kind: "zone", zoneId: "broadway" }, enabled: true }
+        { id: "sch-fortress", name: "豐澤會員日換畫", date: TODAY, time: "15:00", imageId: "img-sale", target: { kind: "zone", zoneId: "fortress" }, enabled: true },
+        { id: "sch-flagship", name: "旗艦專門店換週末活動", date: TODAY, time: "16:00", imageId: "img-event", target: { kind: "screens", ids: ["SCR-001", "SCR-004", "SCR-007"] }, enabled: true },
+        { id: "sch-night", name: "專門店轉夜間品牌", date: TODAY, time: "18:00", imageId: "img-night", target: { kind: "zone", zoneId: "ses" }, enabled: true },
+        { id: "sch-morning", name: "專門店早場主視覺", date: "2026-11-26", time: "07:30", imageId: "img-spring", target: { kind: "zone", zoneId: "ses" }, enabled: true },
+        { id: "sch-wilson", name: "衛訊週五新品", date: "2026-11-27", time: "11:00", imageId: "img-wayfind", target: { kind: "zone", zoneId: "wilson" }, enabled: true },
+        { id: "sch-broadway", name: "百老匯會員日促銷", date: "2026-11-28", time: "10:00", imageId: "img-sale", target: { kind: "zone", zoneId: "broadway" }, enabled: true }
       ],
       activeScheduleId: "sch-fortress",
       notice: "",
@@ -209,8 +208,6 @@
       schName: "",
       schDate: "2026-11-26",
       schTime: "08:00",
-      schRepeat: "once",
-      schWeekdays: new Set([5]),
       schTarget: "selected",
       schZone: "ses",
       schImage: "img-spring"
@@ -229,11 +226,6 @@
       const [year, month, day] = iso.split("-").map(Number);
       const date = new Date(year, month - 1, day + days);
       return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
-    }
-    function weekdayISO(iso) {
-      const [year, month, day] = iso.split("-").map(Number);
-      const js = new Date(year, month - 1, day).getDay();
-      return js === 0 ? 7 : js;
     }
     function parseMinutes(time) {
       const match = /^(\d{2}):(\d{2})$/.exec(time);
@@ -271,20 +263,7 @@
       if (!schedule.enabled) return null;
       const minutes = parseMinutes(schedule.time);
       if (minutes === null) return null;
-      if (schedule.repeat === "once") {
-        if (schedule.date > TODAY || (schedule.date === TODAY && minutes > NOW_MINUTES)) return { iso: schedule.date, time: schedule.time };
-        return null;
-      }
-      if (schedule.repeat === "daily") {
-        if (minutes > NOW_MINUTES) return { iso: TODAY, time: schedule.time };
-        return { iso: addDays(TODAY, 1), time: schedule.time };
-      }
-      for (let offset = 0; offset < 8; offset += 1) {
-        const iso = addDays(TODAY, offset);
-        if (!schedule.weekdays.includes(weekdayISO(iso))) continue;
-        if (offset === 0 && minutes <= NOW_MINUTES) continue;
-        return { iso, time: schedule.time };
-      }
+      if (schedule.date > TODAY || (schedule.date === TODAY && minutes > NOW_MINUTES)) return { iso: schedule.date, time: schedule.time };
       return null;
     }
     function upcomingFor(screenId) {
@@ -298,19 +277,8 @@
       hits.sort((a, b) => (a.when.iso + a.when.time).localeCompare(b.when.iso + b.when.time));
       return hits;
     }
-    function repeatLabel(schedule) {
-      if (schedule.repeat === "once") return "一次";
-      if (schedule.repeat === "daily") return "每日";
-      return "每週" + schedule.weekdays.slice().sort((a, b) => a - b).map((day) => WEEKDAYS[day - 1]).join("");
-    }
-    function clockOverlaps(existing, date, time, repeat, weekdays) {
-      if (!existing.enabled || existing.time !== time) return false;
-      if (existing.repeat === "daily" || repeat === "daily") return true;
-      if (existing.repeat === "once" && repeat === "once") return existing.date === date;
-      if (existing.repeat === "once" && repeat === "weekly") return weekdays.includes(weekdayISO(existing.date));
-      if (existing.repeat === "weekly" && repeat === "once") return existing.weekdays.includes(weekdayISO(date));
-      if (existing.repeat === "weekly" && repeat === "weekly") return existing.weekdays.some((day) => weekdays.includes(day));
-      return false;
+    function clockOverlaps(existing, date, time) {
+      return existing.enabled && existing.time === time && existing.date === date;
     }
     function libraryThumb(image) {
       const item = image || { name: "未知圖片", color: "#6b7280" };
@@ -388,7 +356,7 @@
         "<p class=\"small\">總覽以店群同每頁 24 台瀏覽 200 台。位置是三星專門店分店，以及豐澤、百老匯、衛訊、中原電器、電訊數碼、1010／csl 分店。</p>",
         "<p class=\"small\">剔選先至可以批量更換或批量排程。撳入一台先至單獨改圖。</p>",
         "<p class=\"small\">圖片庫以 16:9 縮圖顯示每張可派發的圖片。</p>",
-        "<p class=\"small\">排程目標可以是已剔選屏幕、整個店群，或全部屏幕。同一時間重疊時，以最後建立的排程為準。</p>",
+        "<p class=\"small\">排程目標可以是已剔選屏幕、整個店群，或全部屏幕。每個排程只在指定日期同時間執行一次。同一時間重疊時，以最後建立的排程為準。</p>",
         "<p class=\"small faint\">示範數據，不會控制真實屏幕。</p></section>"
       ].join("");
       if (field) {
@@ -497,26 +465,23 @@
         const next = nextOccurrence(schedule);
         const statusText = !schedule.enabled ? "已停用" : !next ? "已過期" : next.iso === TODAY ? "今日待執行" : "待執行";
         const when = next ? formatWhen(next.iso, next.time) : schedule.date.slice(5).replace("-", "/") + " " + schedule.time;
-        return "<tr><td>" + esc(when) + "</td><td><button class=\"btn ghost\" type=\"button\" data-action=\"schedule-detail\" data-id=\"" + schedule.id + "\">" + esc(schedule.name) + "</button></td><td>" + esc(targetLabel(schedule.target)) + "</td><td>" + esc((findImage(schedule.imageId) || {}).name || "未知圖片") + "</td><td>" + esc(repeatLabel(schedule)) + "</td><td>" + statusText + "</td><td><input type=\"checkbox\" data-action=\"toggle-schedule\" data-id=\"" + schedule.id + "\"" + (schedule.enabled ? " checked" : "") + "></td></tr>";
+        return "<tr><td>" + esc(when) + "</td><td><button class=\"btn ghost\" type=\"button\" data-action=\"schedule-detail\" data-id=\"" + schedule.id + "\">" + esc(schedule.name) + "</button></td><td>" + esc(targetLabel(schedule.target)) + "</td><td>" + esc((findImage(schedule.imageId) || {}).name || "未知圖片") + "</td><td>" + statusText + "</td><td><input type=\"checkbox\" data-action=\"toggle-schedule\" data-id=\"" + schedule.id + "\"" + (schedule.enabled ? " checked" : "") + "></td></tr>";
       }).join("");
       const active = state.schedules.find((schedule) => schedule.id === state.activeScheduleId) || state.schedules[0];
       const draft = draftTarget();
       const draftIds = draft ? targetIds(draft) : [];
       const timeOk = parseMinutes(state.schTime) !== null && validDate(state.schDate);
-      const weekdays = Array.from(state.schWeekdays);
-      const weekdayOk = state.schRepeat !== "weekly" || weekdays.length > 0;
-      const conflicts = state.schedules.filter((schedule) => draft && timeOk && weekdayOk && clockOverlaps(schedule, state.schDate, state.schTime, state.schRepeat, weekdays) && targetIds(schedule.target).some((id) => draftIds.includes(id)));
+      const conflicts = state.schedules.filter((schedule) => draft && timeOk && clockOverlaps(schedule, state.schDate, state.schTime) && targetIds(schedule.target).some((id) => draftIds.includes(id)));
       let block = "";
       if (!state.schName.trim()) block = "請填排程名稱。";
       else if (!timeOk) block = "日期用 YYYY-MM-DD，時間用 HH:MM。";
-      else if (!weekdayOk) block = "每週排程請至少選擇一日。";
       else if (!draft) block = "請先在屏幕總覽剔選屏幕，或改目標為整個店群。";
       const byZone = active ? ZONES.map((zone) => {
         const count = targetIds(active.target).filter((id) => SCREEN_BY_ID.get(id).zoneId === zone.id).length;
         return count ? zone.name + " " + count : "";
       }).filter(Boolean) : [];
       const activeNext = active ? nextOccurrence(active) : null;
-      return '<section class="split"><div class="stack"><h2>排程清單</h2><p class="small muted">啟用中的排程會在時間到達時覆蓋目標屏幕的指定圖片。停用後不再執行。</p><table><thead><tr><th>時間</th><th>排程</th><th>目標</th><th>圖片</th><th>重複</th><th>狀態</th><th>啟用</th></tr></thead><tbody>' + rows + "</tbody></table>" + (active ? '<div class="stack"><h3>' + esc(active.name) + "</h3><p class=\"small\">" + esc((activeNext ? formatWhen(activeNext.iso, activeNext.time) : "已無後續執行") + " · " + repeatLabel(active) + " · 改為「" + ((findImage(active.imageId) || {}).name || "") + "」") + "</p><p class=\"small muted\">目標 " + esc(targetLabel(active.target)) + " · 店群分佈 " + esc(byZone.join("、")) + "</p></div>" : "") + '</div><div class="stack"><h2>新增排程</h2><label class="small muted">排程名稱</label><input data-field="schName" type="text" value="' + esc(state.schName) + '" placeholder="例如：尖沙咀專門店換畫"><div class="row"><label class="stack grow"><span class="small muted">日期</span><input data-field="schDate" type="text" value="' + esc(state.schDate) + '"></label><label class="stack grow"><span class="small muted">時間</span><input data-field="schTime" type="text" value="' + esc(state.schTime) + '"></label></div><label class="small muted">重複</label>' + select("schRepeat", [["once", "一次"], ["daily", "每日"], ["weekly", "每週"]], state.schRepeat) + (state.schRepeat === "weekly" ? '<div class="row">' + WEEKDAYS.map((label, index) => '<label class="small"><input type="checkbox" data-action="weekday" data-id="' + (index + 1) + '"' + (state.schWeekdays.has(index + 1) ? " checked" : "") + "> 週" + label + "</label>").join("") + "</div>" : "") + '<label class="small muted">目標</label>' + select("schTarget", [["selected", "已剔選屏幕（" + state.selected.size + "）"], ["zone", "整個店群"], ["all", "全部屏幕（200）"]], state.schTarget) + (state.schTarget === "zone" ? select("schZone", ZONES.map((zone) => [zone.id, zone.name + "（" + zone.count + " 台）"]), state.schZone) : "") + (state.schTarget === "selected" && state.selected.size === 0 ? '<button class="btn secondary" type="button" data-action="view" data-id="screens">前往屏幕總覽剔選</button>' : "") + '<label class="small muted">到時顯示的圖片</label>' + select("schImage", images().map((image) => [image.id, image.name]), state.schImage) + (draft ? '<p class="small">將覆蓋 ' + draftIds.length + " 台。</p>" : "") + (conflicts.length ? '<div class="callout warn"><b>同一時間已有排程</b><p class="small">「' + esc(conflicts.map((schedule) => schedule.name).join("、")) + '」與這次目標重疊。建立後，執行時以這次排程為準。</p></div>' : "") + (block ? '<p class="small faint">' + esc(block) + "</p>" : "") + '<button class="btn primary" type="button" data-action="create-schedule"' + (block ? " disabled" : "") + ">建立排程</button></div></section>";
+      return '<section class="split"><div class="stack"><h2>排程清單</h2><p class="small muted">啟用中的排程會在時間到達時覆蓋目標屏幕的指定圖片。停用後不再執行。</p><table><thead><tr><th>時間</th><th>排程</th><th>目標</th><th>圖片</th><th>狀態</th><th>啟用</th></tr></thead><tbody>' + rows + "</tbody></table>" + (active ? '<div class="stack"><h3>' + esc(active.name) + "</h3><p class=\"small\">" + esc((activeNext ? formatWhen(activeNext.iso, activeNext.time) : "已無後續執行") + " · 改為「" + ((findImage(active.imageId) || {}).name || "") + "」") + "</p><p class=\"small muted\">目標 " + esc(targetLabel(active.target)) + " · 店群分佈 " + esc(byZone.join("、")) + "</p></div>" : "") + '</div><div class="stack"><h2>新增排程</h2><label class="small muted">排程名稱</label><input data-field="schName" type="text" value="' + esc(state.schName) + '" placeholder="例如：尖沙咀專門店換畫"><div class="row"><label class="stack grow"><span class="small muted">日期</span><input data-field="schDate" type="text" value="' + esc(state.schDate) + '"></label><label class="stack grow"><span class="small muted">時間</span><input data-field="schTime" type="text" value="' + esc(state.schTime) + '"></label></div><label class="small muted">目標</label>' + select("schTarget", [["selected", "已剔選屏幕（" + state.selected.size + "）"], ["zone", "整個店群"], ["all", "全部屏幕（200）"]], state.schTarget) + (state.schTarget === "zone" ? select("schZone", ZONES.map((zone) => [zone.id, zone.name + "（" + zone.count + " 台）"]), state.schZone) : "") + (state.schTarget === "selected" && state.selected.size === 0 ? '<button class="btn secondary" type="button" data-action="view" data-id="screens">前往屏幕總覽剔選</button>' : "") + '<label class="small muted">到時顯示的圖片</label>' + select("schImage", images().map((image) => [image.id, image.name]), state.schImage) + (draft ? '<p class="small">將覆蓋 ' + draftIds.length + " 台。</p>" : "") + (conflicts.length ? '<div class="callout warn"><b>同一時間已有排程</b><p class="small">「' + esc(conflicts.map((schedule) => schedule.name).join("、")) + '」與這次目標重疊。建立後，執行時以這次排程為準。</p></div>' : "") + (block ? '<p class="small faint">' + esc(block) + "</p>" : "") + '<button class="btn primary" type="button" data-action="create-schedule"' + (block ? " disabled" : "") + ">建立排程</button></div></section>";
     }
 
     app.addEventListener("click", (event) => {
@@ -550,9 +515,6 @@
       else if (action === "toggle-schedule") {
         const schedule = state.schedules.find((item) => item.id === id);
         if (schedule) schedule.enabled = !schedule.enabled;
-      } else if (action === "weekday") {
-        const day = Number(id);
-        if (state.schWeekdays.has(day)) state.schWeekdays.delete(day); else state.schWeekdays.add(day);
       } else if (action === "create-schedule") createSchedule();
       else return;
       render();
@@ -608,8 +570,6 @@
         name: state.schName.trim(),
         date: state.schDate,
         time: state.schTime,
-        repeat: state.schRepeat,
-        weekdays: state.schRepeat === "weekly" ? Array.from(state.schWeekdays).sort((a, b) => a - b) : [],
         imageId: state.schImage,
         target: draft,
         enabled: true
