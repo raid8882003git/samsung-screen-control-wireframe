@@ -112,8 +112,10 @@
     .callout { border: 1px solid var(--line-strong); padding: 10px 12px; background: var(--surface); }
     .callout.ok { background: var(--ok-bg); border-color: #b7d8c6; }
     .callout.warn { background: var(--warn-bg); border-color: #ead3b8; }
-    .tag { font-size: 11px; border: 1px solid var(--line-strong); border-radius: 999px; padding: 1px 6px; }
+    .tag { font-size: 11px; border: 1px solid var(--line-strong); border-radius: 999px; padding: 1px 6px; white-space: nowrap; }
     .tag.on { background: var(--ink); color: white; border-color: var(--ink); }
+    .tag.online { color: var(--ok); background: var(--ok-bg); border-color: #b7d8c6; }
+    .tag.offline { color: var(--warn); background: var(--warn-bg); border-color: #ead3b8; }
     .split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr); gap: 20px; align-items: start; }
     .lib { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 16px; align-items: start; }
     .note { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 16px; }
@@ -230,9 +232,9 @@
       deviceError: "",
       schName: "",
       schDate: "2026-11-26",
-      schStart: "09:00",
+      schStart: "00:00",
       schEndDate: "2026-11-26",
-      schEnd: "18:00",
+      schEnd: "23:30",
       schTarget: "selected",
       schZone: "ses",
       schImage: "img-spring",
@@ -564,6 +566,8 @@
       return [
         '<section class="stack">',
         '<div class="stats"><div class="stat"><b>' + SCREENS.length + '</b><span class="small muted">裝置總數</span></div>',
+        '<div class="stat ok"><b>' + SCREENS.filter((screen) => screen.online).length + '</b><span class="small muted">在線</span></div>',
+        '<div class="stat warn"><b>' + SCREENS.filter((screen) => !screen.online).length + '</b><span class="small muted">離線</span></div>',
         '<div class="stat"><b>' + playingCount + '</b><span class="small muted">輪播中</span></div>',
         '<div class="stat"><b>' + (SCREENS.length - playingCount) + '</b><span class="small muted">播放預設圖</span></div></div>',
         '<div class="row">' + '<button type="button" class="pill' + (state.zone === "all" ? " active" : "") + '" data-action="zone" data-id="all">全部 ' + SCREENS.length + "</button>" + ZONES.map((zone) => '<button type="button" class="pill' + (state.zone === zone.id ? " active" : "") + '" data-action="zone" data-id="' + zone.id + '">' + esc(zone.name) + " " + SCREENS.filter((screen) => screen.zoneId === zone.id).length + "</button>").join("") + "</div>",
@@ -602,15 +606,15 @@
       const active = activeFor(screen.id);
       const next = upcomingFor(screen.id)[0];
       const nextText = active && active.slides.length ? "輪播 " + active.slides.length + " 張 · 下次更新 " + nextTickLabel() : next ? "預設圖片 · " + formatWindow(next) : "預設圖片";
-      return '<div class="tile' + (state.selected.has(screen.id) ? " selected" : "") + '"><div class="row between"><label data-action="toggle" data-id="' + screen.id + '"><input type="checkbox"' + (state.selected.has(screen.id) ? " checked" : "") + "></label><b class=\"small grow\">" + screen.id + "</b></div>" + thumb(image, 58) + '<p class="small truncate">' + esc(screen.location) + '</p><p class="small faint truncate">' + esc(zoneName(screen.zoneId)) + (state.dirty.has(screen.id) ? " · 剛剛更新" : " · " + screen.updated) + '</p><p class="small muted truncate">' + esc(nextText) + "</p></div>";
+      return '<div class="tile' + (state.selected.has(screen.id) ? " selected" : "") + '"><div class="row between"><label data-action="toggle" data-id="' + screen.id + '"><input type="checkbox"' + (state.selected.has(screen.id) ? " checked" : "") + "></label><b class=\"small grow\">" + screen.id + "</b>" + statusTag(screen) + "</div>" + thumb(image, 58) + '<p class="small truncate">' + esc(screen.location) + '</p><p class="small faint truncate">' + esc(zoneName(screen.zoneId)) + (state.dirty.has(screen.id) ? " · 剛剛更新" : " · " + screen.updated) + '</p><p class="small muted truncate">' + esc(nextText) + "</p></div>";
     }
 
     function table(slice) {
       const rows = slice.map((screen) => {
         const image = playingImage(screen);
-        return "<tr><td><label data-action=\"toggle\" data-id=\"" + screen.id + "\"><input type=\"checkbox\"" + (state.selected.has(screen.id) ? " checked" : "") + "></label></td><td><b>" + screen.id + "</b></td><td>" + esc(zoneName(screen.zoneId) + " · " + screen.location) + "</td><td>" + (screen.slides.length ? screen.slides.length + " 張" : "未設定") + "</td><td>" + esc(image ? image.name : "未知圖片") + "</td></tr>";
+        return "<tr><td><label data-action=\"toggle\" data-id=\"" + screen.id + "\"><input type=\"checkbox\"" + (state.selected.has(screen.id) ? " checked" : "") + "></label></td><td><b>" + screen.id + "</b></td><td>" + statusTag(screen) + "</td><td>" + esc(zoneName(screen.zoneId) + " · " + screen.location) + "</td><td>" + (screen.slides.length ? screen.slides.length + " 張" : "未設定") + "</td><td>" + esc(image ? image.name : "未知圖片") + "</td></tr>";
       }).join("");
-      return "<table><thead><tr><th>選</th><th>屏幕</th><th>位置</th><th>輪播</th><th>目前畫面</th></tr></thead><tbody>" + rows + "</tbody></table>";
+      return "<table><thead><tr><th>選</th><th>屏幕</th><th>狀態</th><th>位置</th><th>輪播</th><th>目前畫面</th></tr></thead><tbody>" + rows + "</tbody></table>";
     }
 
     function renderDevices() {
@@ -775,9 +779,14 @@
       const all = ids.every((id) => state.selected.has(id));
       ids.forEach((id) => { if (all) state.selected.delete(id); else state.selected.add(id); });
     }
+    function statusTag(screen) {
+      return screen.online ? '<span class="tag online">在線</span>' : '<span class="tag offline">離線</span>';
+    }
     function openSchedule(ids) {
       state.selected = new Set(ids);
       state.schTarget = "selected";
+      state.schStart = "00:00";
+      state.schEnd = "23:30";
       state.batchOpen = false;
       state.view = "schedules";
     }
@@ -860,6 +869,8 @@
       state.activeScheduleId = id;
       state.schName = "";
       state.schSlides = [];
+      state.schStart = "00:00";
+      state.schEnd = "23:30";
       state.notice = "已建立排程「" + schedule.name + "」，" + formatWindow(schedule) + " 播放 " + slides.length + " 張圖片，每 30 分鐘更新 " + targetIds(draft).length + " 台。";
     }
     function addSchSlide() {
